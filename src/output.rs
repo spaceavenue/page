@@ -1,6 +1,6 @@
 use std::fs::File;
 use std::io::ErrorKind::BrokenPipe;
-use std::io::{self, Write};
+use std::io::{self, Result, Write};
 
 use crate::buffer::Buffer;
 use crate::config::cli::Input;
@@ -8,7 +8,7 @@ use crate::config::options::Options;
 use crate::text::{ParsedLine, WrapMode};
 use crate::ui::viewport::Viewport;
 
-pub fn passthrough(input: &Input, out: &mut impl Write) -> io::Result<u64> {
+pub fn passthrough(input: &Input, out: &mut impl Write) -> Result<()> {
   let res = match input {
     Input::Stdin => io::copy(&mut io::stdin().lock(), out),
     Input::Path(path_buf) => {
@@ -17,8 +17,8 @@ pub fn passthrough(input: &Input, out: &mut impl Write) -> io::Result<u64> {
     },
   };
   match res {
-    Ok(n) => Ok(n),
-    Err(e) if e.kind() == BrokenPipe => Ok(0),
+    Ok(_) => Ok(()),
+    Err(e) if e.kind() == BrokenPipe => Ok(()),
     Err(e) => Err(e),
   }
 }

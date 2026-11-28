@@ -14,18 +14,16 @@ use buffer::Buffer;
 use config::cli::Cli;
 use crossterm::terminal;
 use pager::Pager;
-use ui::terminal::TerminalGuard;
-
-use crate::ui::viewport::Viewport;
+use ui::viewport::Viewport;
 
 fn main() -> anyhow::Result<()> {
   let args = Cli::parse();
   if !stdout().is_terminal() {
-    output::passthrough(&args.input, &mut stdout().lock())
-      .with_context(|| format!("failed to read path: {}", args.input))?;
-    return Ok(());
+    return output::passthrough(&args.input, &mut stdout().lock())
+      .with_context(|| format!("failed to read path: {}", args.input));
   }
   let mut buffer = Buffer::load(&args.input)?;
+
   if args.options.print_if_fits {
     let term_size = terminal::size()?;
     let (width, height) = (term_size.0.into(), term_size.1.into());
@@ -35,6 +33,7 @@ fn main() -> anyhow::Result<()> {
       return pager::print_screen(&buffer, &args.options, viewport, &mut stdout().lock());
     }
   }
-  let _guard = TerminalGuard::init()?;
+
+  let _guard = ui::terminal::init()?;
   Pager::new(buffer, args.input.to_string(), args.options)?.run()
 }
