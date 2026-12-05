@@ -12,22 +12,27 @@ A simple, modern terminal pager written in Rust.
 
 ## Installation
 
-### Prerequisites
+### Pre-built
 
-- [Rust](https://www.rust-lang.org/tools/install) (2024 edition)
+Grab a binary from [Releases](https://github.com/spaceavenue/page/releases) and put it somewhere in your `$PATH`.
 
-### Installing
+### From source
 
-Install directly into `~/.cargo/bin` (or wherever `$CARGO_HOME/bin` is):
+> [!NOTE]
+> Requires [Rust](https://www.rust-lang.org/tools/install) (v1.100.x or up).
+
+Install directly into `$CARGO_BIN/bin` (`~/.cargo/bin` by default).
+
+From `crates.io`:
+
+```bash
+cargo install page
+```
+
+From the `main` branch:
 
 ```bash
 cargo install --git https://github.com/spaceavenue/page.git
-```
-
-Or inside a cloned repo:
-
-```bash
-cargo install --path .
 ```
 
 ### Building
@@ -151,7 +156,7 @@ Some limitations:
   - `text::wrap`: Line wrapping implementation.
 - **`scroll`**: Decoupled scroll state (`Anchor { line, row }`). Handles multi-row visual scrolling and boundary clamping.
 - **`ui`**: Terminal alternate screen setup, viewport/layout math, theme colors and the status bar template.
-- **`config`**: CLI parsing, pager options and action keymap.
+- **`config`**: CLI parsing, pager options, action keymap, `$LESS` compatibility.
 - **`pager`**: Main terminal UI event loop driven by `crossterm`.
 
 ## License
