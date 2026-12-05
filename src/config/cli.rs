@@ -101,6 +101,11 @@ struct Args {
   #[arg(long = "no-ansi")]
   no_ansi: bool,
 
+  /// In `less`, this turns on ANSI parsing, something we already do. Instead of erroring out, we
+  /// just ignore it.
+  #[arg(short = 'R', hide = true)]
+  ansi_passthrough: bool,
+
   /// Show line numbers in gutter.
   #[arg(short = 'N', long = "line-numbers", default_value = "false")]
   line_numbers: bool,
