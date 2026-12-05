@@ -47,8 +47,8 @@ jobs:
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
     runs-on: ${{ matrix.os }}
     steps:
+      - uses: actions/checkout@v4
       - name: Build
-        uses: actions/checkout@v4
         uses: dtolnay/rust-toolchain@nightly
         with:
           targets: ${{ matrix.target }}
