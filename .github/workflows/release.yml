@@ -2,11 +2,6 @@ name: Release
 
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag to create, must match the version in Cargo.toml"
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -17,25 +12,30 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
-      - name: Tag matches Cargo.toml
-        env:
-          TAG: ${{ inputs.tag }}
+      - name: Get version
+        id: version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
-          if [ "$TAG" != "v$version" ]; then
-            echo "::error::tag $TAG does not match Cargo.toml version $version"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "::error::tag v$version already exists. Update the version in Cargo.toml"
             exit 1
           fi
 
-      - name: rustfmt, clippy, tests
+      - name: Install toolchain
         uses: dtolnay/rust-toolchain@nightly
         with:
           components: clippy, rustfmt
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+
+      - name: fmt, clippy, tests
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
 
   build:
     needs: check
@@ -48,16 +48,17 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build
+      - name: Install toolchain
         uses: dtolnay/rust-toolchain@nightly
         with:
           targets: ${{ matrix.target }}
 
-      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Package
         env:
-          NAME: page-${{ inputs.tag }}-${{ matrix.target }}
+          NAME: page-${{ needs.check.outputs.tag }}-${{ matrix.target }}
         run: |
           mkdir "$NAME"
           cp "target/${{ matrix.target }}/release/page" LICENSE README.md "$NAME/"
@@ -66,11 +67,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: page-${{ matrix.target }}
-          path: page-${{ inputs.tag }}-${{ matrix.target }}.tar.gz
+          path: page-${{ needs.check.outputs.tag }}-${{ matrix.target }}.tar.gz
           retention-days: 1
 
   release:
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,12 +81,9 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Checksums
-        run: cd dist && sha256sum *.tar.gz > SHA256SUMS
-
-      - name: Create release
+      - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$TAG" --generate-notes
