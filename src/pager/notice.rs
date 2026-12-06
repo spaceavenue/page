@@ -63,7 +63,6 @@ impl Pager {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
   use std::time::{Duration, Instant};
 

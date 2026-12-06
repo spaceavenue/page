@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use super::*;
 use crate::pager::search::navigate::SearchOutcome::NotFound;
 use crate::pager::test_util::{press, set_query, test_pager, type_text};

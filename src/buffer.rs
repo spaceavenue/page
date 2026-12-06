@@ -407,7 +407,6 @@ mod tests {
   }
 
   #[test]
-  #[allow(clippy::unwrap_used)]
   fn stream_source_indexing_and_reading() {
     let (data_tx, data_rx) = mpsc::sync_channel(2);
     let (vec_tx, vec_rx) = mpsc::sync_channel(2);

@@ -310,7 +310,6 @@ fn show_cursor(out: &mut impl io::Write, col: u16, row: u16) -> anyhow::Result<(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
   use crate::pager::test_util::{set_query, test_pager};
 

@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use crossterm::event::KeyCode;
 
 use crate::pager::notice::NoticeKind;
