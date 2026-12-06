@@ -60,8 +60,15 @@ jobs:
         env:
           NAME: page-${{ needs.check.outputs.tag }}-${{ matrix.target }}
         run: |
-          mkdir "$NAME"
-          cp "target/${{ matrix.target }}/release/page" LICENSE README.md "$NAME/"
+          bin="target/${{ matrix.target }}/release/page"
+          mkdir -p "$NAME/completions" "$NAME/man"
+          cp "$bin" LICENSE README.md CHANGELOG.md "$NAME/"
+          "$bin" --completions bash > "$NAME/completions/page.bash"
+          "$bin" --completions fish > "$NAME/completions/page.fish"
+          "$bin" --completions nushell > "$NAME/completions/page-completions.nu"
+          "$bin" --completions powershell > "$NAME/completions/_page.ps1"
+          "$bin" --completions zsh > "$NAME/completions/_page"
+          "$bin" --manpage > "$NAME/man/page.1"
           tar czf "$NAME.tar.gz" "$NAME"
 
       - uses: actions/upload-artifact@v4
