@@ -58,6 +58,12 @@ impl SearchState {
 }
 
 impl Pager {
+  /// The match the last search landed on.                  
+  #[must_use]
+  #[cfg_attr(not(test), allow(dead_code))]
+  pub fn last_match(&self) -> Option<&SearchHit> {
+    self.search_state.cursor.as_ref().map(|cursor| &cursor.hit)
+  }
   /// Switch between literal and regex search.
   pub fn toggle_search_mode(&mut self) {
     match self.switch_mode() {
