@@ -237,7 +237,6 @@ impl From<regex::Error> for SearchError {
 impl std::error::Error for SearchError {}
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
   use super::*;
   impl Matcher {

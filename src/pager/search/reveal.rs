@@ -119,7 +119,6 @@ impl Pager {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
 mod tests {
   use crate::pager::search::navigate::SearchOutcome::{Found, Wrapped};
   use crate::pager::test_util::{at, numbered_doc, set_query, test_pager};

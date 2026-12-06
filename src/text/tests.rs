@@ -1,5 +1,3 @@
-#![allow(clippy::unwrap_used)]
-
 use crossterm::style::{Attribute, Color};
 
 #[cfg(test)]
