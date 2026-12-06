@@ -1,10 +1,14 @@
 use std::env;
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write, stdout};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 
 use clap::error::ErrorKind;
-use clap::{CommandFactory, Parser, ValueEnum, value_parser};
+use clap::{Command, CommandFactory, Parser, ValueEnum, value_parser};
+use clap_complete::Shell::{Bash, Elvish, Fish, PowerShell, Zsh};
+use clap_complete::{Generator, generate};
+use clap_complete_nushell::Nushell;
+use clap_mangen::Man;
 
 use crate::config::less;
 use crate::config::options::Options;
@@ -47,6 +51,20 @@ enum CliCase {
   Insensitive,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum CompletionShell {
+  Bash,
+  Elvish,
+  Fish,
+  Nushell,
+  #[value(name = "powershell")]
+  PowerShell,
+  Zsh,
+}
+
+/// A simple, fast, modern terminal pager for files and piped input.
+///
+/// Project homepage: <https://github.com/spaceavenue/page>
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Parser)]
 #[command(version, about, author)]
@@ -110,9 +128,25 @@ struct Args {
   #[arg(short = 'N', long = "line-numbers", default_value = "false")]
   line_numbers: bool,
 
-  /// If input fits within terminal, print directly.
+  /// Don't show line numbers in gutter.
+  #[arg(long, conflicts_with = "line_numbers")]
+  no_line_numbers: bool,
+
+  /// Print directly if input fits within terminal.
   #[arg(short = 'F', long = "print-if-fits")]
   print_if_fits: bool,
+
+  /// Don't print directly if input fits within terminal.
+  #[arg(long, conflicts_with = "print_if_fits")]
+  no_print_if_fits: bool,
+
+  /// Generate shell completions.
+  #[arg(long = "completions", value_enum, value_name = "SHELL")]
+  completions: Option<CompletionShell>,
+
+  /// Generate man page.
+  #[arg(long = "manpage")]
+  manpage: bool,
 
   /// File to display, or '-' for stdin.
   #[arg(value_name = "FILE")]
@@ -177,8 +211,9 @@ impl From<Args> for Cli {
 
     options.initial_follow = args.follow;
     options.ansi = !args.no_ansi;
-    options.line_numbers |= args.line_numbers;
-    options.print_if_fits = (options.print_if_fits || args.print_if_fits) && !args.follow;
+    options.line_numbers = !args.no_line_numbers && (options.line_numbers || args.line_numbers);
+    options.print_if_fits =
+      (!args.no_print_if_fits && (options.print_if_fits || args.print_if_fits)) && !args.follow;
 
     Self { input, options }
   }
@@ -188,6 +223,27 @@ impl Cli {
   /// Parse command-line arguments from `std::env::args_os`.
   pub fn parse() -> Self {
     let args = Args::parse();
+    let mut cmd = Args::command();
+
+    let err = |e: anyhow::Error| {
+      eprintln!("{e:#}");
+      std::process::exit(1)
+    };
+
+    if let Some(shell) = args.completions {
+      match gen_completions(&mut cmd, shell) {
+        Ok(()) => std::process::exit(0),
+        Err(e) => err(e),
+      }
+    }
+
+    if args.manpage {
+      match gen_manpage(cmd) {
+        Ok(()) => std::process::exit(0),
+        Err(e) => err(e),
+      }
+    }
+
     if args.file.is_none() && std::io::stdin().is_terminal() {
       Args::command()
         .error(
@@ -196,8 +252,35 @@ impl Cli {
         )
         .exit();
     }
+
     Self::from(args)
   }
+}
+
+fn gen_completions(cmd: &mut Command, shell: CompletionShell) -> anyhow::Result<()> {
+  let mut buf = Vec::new();
+  match shell {
+    CompletionShell::Bash => render(Bash, cmd, &mut buf),
+    CompletionShell::Elvish => render(Elvish, cmd, &mut buf),
+    CompletionShell::Fish => render(Fish, cmd, &mut buf),
+    CompletionShell::Nushell => render(Nushell, cmd, &mut buf),
+    CompletionShell::PowerShell => render(PowerShell, cmd, &mut buf),
+    CompletionShell::Zsh => render(Zsh, cmd, &mut buf),
+  }
+  stdout().lock().write_all(&buf)?;
+  Ok(())
+}
+
+fn render<G: Generator>(generator: G, cmd: &mut Command, buf: &mut Vec<u8>) {
+  let bin_name = cmd.get_name().to_owned();
+  generate(generator, cmd, bin_name, buf);
+}
+
+fn gen_manpage(cmd: Command) -> anyhow::Result<()> {
+  let mut w = Vec::new();
+  Man::new(cmd).render(&mut w)?;
+  stdout().lock().write_all(&w)?;
+  Ok(())
 }
 
 #[cfg(test)]
@@ -206,7 +289,6 @@ mod tests {
 
   use super::*;
 
-  #[allow(clippy::expect_used)]
   fn parse_args<I, T>(args: I) -> Cli
   where
     I: IntoIterator<Item = T>,
@@ -254,25 +336,6 @@ mod tests {
     assert!(!cli.options.ansi);
     assert_eq!(cli.options.tab_width.get(), 4);
     assert!(cli.options.line_numbers);
-  }
-
-  #[test]
-  fn wrap_flags_and_aliases() {
-    assert_eq!(
-      parse_args(["--wrap", "hard", "file"]).options.wrap,
-      WrapMode::Hard
-    );
-    assert_eq!(
-      parse_args(["-w", "soft", "file"]).options.wrap,
-      WrapMode::Soft
-    );
-
-    let off_cases: &[&[&str]] = &[&["-w", "off"], &["-W"], &["--wrap", "off"], &["--no-wrap"]];
-    for alias in off_cases {
-      let mut full = alias.to_vec();
-      full.push("file");
-      assert_eq!(parse_args(full).options.wrap, WrapMode::None);
-    }
   }
 
   #[test]

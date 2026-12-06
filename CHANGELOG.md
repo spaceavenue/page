@@ -1,0 +1,75 @@
+# Changelog
+
+All notable changes to `page` are documented here.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.5.0] - 2026-12-06
+
+### Added
+- `--completions <SHELL>` prints a shell completion script.
+  Supported shells: `bash`, `elvish`, `fish`, `powershell`, `nushell`, `zsh`.
+- `--manpage` prints the man page.
+- `--no-line-numbers` and `--no-print-if-fits` to turn off settings enabled through `$LESS`.
+- A (slightly) longer description in `--help` and man page.
+- Pre-built Linux binaries on GitHub releases.
+
+### Changed
+- Command-line flags now override `$LESS` in both directions.
+
+## [0.4.0] - 2026-12-05
+
+First release on crates.io (wahoo).
+
+### Added
+- Better `$LESS` support. Programs like `git` and `journalctl` configure `less` through it, so we
+  parse and apply implemented options. See README for more info.
+- `-R` is accepted and ignored (for `less` compatibility; ANSI sequences are already interpreted).
+
+### Changed
+- The terminal is restored by a `DropGuard` instead of a manual `Drop` implementation.
+
+## [0.3.0] - 2026-11-27
+
+### Added
+- `-F` / `--print-if-fits` prints input directly and exits when it fits on one screen.
+  Ignored with `-f`.
+- When stdout is not a terminal the input is passed through unchanged, like `cat`.
+- A capital `F` in `$LESS` enables print-if-fits.
+
+## [0.2.0] - 2026-11-21
+
+The version number was set to 1.0.0 for a few days and then moved back to 0.x.
+
+### Added
+- Search: `/` opens a prompt, `n` / `N` step through matches, search wraps around the document with 
+  a notice. All matches are highlighted, current one is distinctly shown.
+- Substring and regex matching, in smart, sensitive and ignore case. `Alt-R` and `Alt-C` to toggle
+  them, and `-e`, `-l`, `-c`, `-i`, `-s` and `-S` set initial values.
+- Transient notices and inline regex errors in status bar.
+- Missing-input error: `page` with no file and no piped input now exits with a clap usage error.
+- Colored error messages.
+
+### Changed
+- Searching and scrolling very long lines made faster. Whole blocks that cannot match are skipped,
+  missing query is remembered, row counts, wrapping and parsed lines are cached.
+- **Breaking:** the short `-R` is removed (it meant "no ANSI", but `less` uses it to pass ANSI through).
+  ANSI interpretation is on by default and `--no-ansi` turns it off.
+- `Ctrl-F` is no longer bound to search.
+
+## [0.1.0] - 2026-11-02
+
+Initial unreleased development.
+
+### Added
+- Lazy mmap'd file loading and streaming standard input and on-demand newline indexing.
+- Soft and hard line wrapping, a no-wrap mode with horizontal scrolling, configurable tab stops.
+- SGR styling, Unicode width handling including CJK and emoji ZWJ sequences, overstrike parsing
+  for `git`'s help output.
+- Follow mode (`-f`) for piped input, line-number gutter (`-N`), help screen and configurable
+  status bar.
+- Command-line parsing with clap and a guard to restore terminal on exit/panic.
+
+[0.5.0]: https://github.com/spaceavenue/page/releases/tag/v0.5.0
+[0.4.0]: https://github.com/spaceavenue/page/releases/tag/v0.4.0
