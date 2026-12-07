@@ -189,9 +189,8 @@ impl Display for StatusError {
 impl std::error::Error for StatusError {}
 
 impl Default for StatusTemplate {
-  #[expect(clippy::expect_used, reason = "constant template")]
   fn default() -> Self {
-    Self::compile(DEFAULT_TEMPLATE).expect("default status template is valid")
+    Self::compile(DEFAULT_TEMPLATE).unwrap_or_else(|_| unreachable!())
   }
 }
 

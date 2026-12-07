@@ -5,7 +5,7 @@ All notable changes to `page` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.6.0] - Unreleased
+## [0.6.0] - 2026-12-08
 ### Added
 - A config file. By default read from `$XDG_CONFIG_HOME/page/config.toml`,
   or `$HOME/.config/page/config.toml` if `XDG_CONFIG_HOME` is unset.
@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--no-config` to disable config file lookup/parsing.
 - Order of precedence for options : defaults -> config file -> `$LESS` -> CLI options.
 - The config file format is a subset of TOML. More info in README.
+- `--status-bar` to show status bar (already default), `--no-status-bar` to turn it off,
+  with a config file entry as well. `Alt + s` inside the pager toggles it as well.
+- Support for themes and customizing status bar template.
 
 ## [0.5.0] - 2026-12-06
 
@@ -81,6 +84,6 @@ Initial unreleased development.
   status bar.
 - Command-line parsing with clap and a guard to restore terminal on exit/panic.
 
-[0.6.0]: https://github.com/spaceavenue/page/compare/v0.4.0...HEAD
+[0.6.0]: https://github.com/spaceavenue/page/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/spaceavenue/page/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/spaceavenue/page/releases/tag/v0.4.0

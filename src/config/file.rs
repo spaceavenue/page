@@ -1,16 +1,26 @@
 use std::num::NonZeroUsize;
 use std::ops::RangeInclusive;
 
+use crossterm::style::Color;
+
 use crate::config::options::Options;
 use crate::config::toml::{Entry, Table, TomlError};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
+use crate::ui::status::StatusTemplate;
+use crate::ui::theme::THEME_MAP;
 
 const fn bad(line: usize, msg: String) -> TomlError {
   TomlError { line, msg }
 }
 
-fn string<T: Copy>(key: &str, e: &Entry, opts: &[(&str, T)]) -> Result<T, TomlError> {
+fn string<'a>(key: &'a str, e: &'a Entry) -> Result<&'a str, TomlError> {
+  e.value
+    .str()
+    .ok_or_else(|| bad(e.line, format!("`{key}` must be a string")))
+}
+
+fn str_opt<T: Copy>(key: &str, e: &Entry, opts: &[(&str, T)]) -> Result<T, TomlError> {
   let s = e
     .value
     .str()
@@ -26,6 +36,23 @@ fn string<T: Copy>(key: &str, e: &Entry, opts: &[(&str, T)]) -> Result<T, TomlEr
         format!("`{key}` must be one of: {}", names.join(", ")),
       )
     })
+}
+
+fn color(key: &str, e: &Entry) -> Result<Color, TomlError> {
+  let color = e
+    .value
+    .str()
+    .ok_or_else(|| bad(e.line, format!("`{key}` must be a string")))?;
+
+  if let Some(hex) = color.strip_prefix('#')
+    && hex.len() == 6
+    && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    && let Ok(val) = u32::from_str_radix(hex, 16)
+  {
+    let [_, r, g, b] = val.to_be_bytes();
+    return Ok(Color::Rgb { r, g, b });
+  }
+  Err(bad(e.line, format!("`{key}` must be a valid hex color")))
 }
 
 fn boolean(key: &str, e: &Entry) -> Result<bool, TomlError> {
@@ -52,13 +79,15 @@ fn range(key: &str, e: &Entry, range: RangeInclusive<u64>) -> Result<u64, TomlEr
   Ok(n)
 }
 
-/// Recognized keys.
+/// Recognized keys outside `[theme]`, whose keys come from `THEME_MAP`.
 const KEYS: &[&str] = &[
   "wrap",
   "tab-width",
   "ansi",
   "line-numbers",
   "print-if-fits",
+  "status-format",
+  "status-bar",
   "search.case",
   "search.mode",
 ];
@@ -71,7 +100,7 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
   for (key, e) in entries {
     match key.as_str() {
       "wrap" => {
-        opts.wrap = string(
+        opts.wrap = str_opt(
           key,
           e,
           &[
@@ -89,8 +118,13 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
       "ansi" => opts.ansi = boolean(key, e)?,
       "line-numbers" => opts.line_numbers = boolean(key, e)?,
       "print-if-fits" => opts.print_if_fits = boolean(key, e)?,
+      "status-bar" => opts.status_bar = boolean(key, e)?,
+      "status-format" => {
+        opts.ui.status = StatusTemplate::compile(string(key, e)?)
+          .map_err(|err| bad(e.line, format!("invalid status template: {err}")))?;
+      },
       "search.case" => {
-        opts.search_settings.case = string(
+        opts.search_settings.case = str_opt(
           key,
           e,
           &[
@@ -101,7 +135,7 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
         )?;
       },
       "search.mode" => {
-        opts.search_settings.mode = string(
+        opts.search_settings.mode = str_opt(
           key,
           e,
           &[
@@ -110,10 +144,17 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
           ],
         )?;
       },
+      _ if let Some(theme) = key.strip_prefix("theme.")
+        && let Some(found) = THEME_MAP.iter().find(|(t, _)| *t == theme) =>
+      {
+        *found.1(&mut opts.ui.theme) = color(key, e)?;
+      },
       _ => {
+        let theme = THEME_MAP.iter().map(|(name, _)| format!("theme.{name}"));
+        let valid: Vec<_> = KEYS.iter().map(ToString::to_string).chain(theme).collect();
         return Err(bad(
           e.line,
-          format!("unknown key `{key}`; valid keys: {}", KEYS.join(", ")),
+          format!("unknown key `{key}`; valid keys: {}", valid.join(", ")),
         ));
       },
     }
@@ -141,6 +182,8 @@ mod tests {
       ("ansi", "false"),
       ("line-numbers", "true"),
       ("print-if-fits", "true"),
+      ("status-bar", "true"),
+      ("status-format", "\"{{percent}}\""),
       ("search.case", "\"smart\""),
       ("search.mode", "\"regex\""),
     ];
@@ -152,6 +195,9 @@ mod tests {
       };
       assert!(KEYS.contains(&key));
       apply_str(&line).unwrap();
+    }
+    for (key, _) in THEME_MAP {
+      apply_str(&format!("[theme]\n{key} = \"#000000\"")).unwrap();
     }
   }
 
@@ -170,7 +216,18 @@ mod tests {
     let e = apply_str("wrap = \"sideways\"").unwrap_err();
     assert!(e.msg.contains("soft, hard, off"), "{}", e.msg);
   }
-
+  #[test]
+  fn color_values_parse() {
+    assert_eq!(
+      apply_str("[theme]\nstatus-fg = \"#ff0000\"")
+        .unwrap()
+        .ui
+        .theme
+        .status_fg,
+      Color::Rgb { r: 255, g: 0, b: 0 }
+    );
+    assert!(apply_str("[theme]\nstatus-fg = \"#red\"").is_err());
+  }
   #[test]
   fn errors_reported_in_file_order() {
     // "zzz" sorts after "aaa" but is on the first line

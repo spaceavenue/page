@@ -1,6 +1,6 @@
 use super::*;
 use crate::pager::search::navigate::SearchOutcome::NotFound;
-use crate::pager::test_util::{press, set_query, test_pager, type_text};
+use crate::pager::test_util::{numbered_doc, press, set_query, test_pager, type_text};
 use crate::search::settings::{SearchCase, SearchMode};
 
 #[test]
@@ -101,4 +101,13 @@ fn prompt_case_is_draft_until_enter() {
     SearchCase::Sensitive
   );
   assert_eq!(pager.search_next(), NotFound);
+}
+
+#[test]
+fn hiding_status_bar_at_the_end_leaves_no_gap() {
+  let mut pager = test_pager(&numbered_doc(20, &[], ""), 80, 6);
+  pager.jump_to_bottom();
+  assert_eq!(pager.top.line, 15);
+  pager.dispatch(Action::StatusBarToggle);
+  assert_eq!(pager.top.line, 14);
 }

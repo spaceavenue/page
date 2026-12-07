@@ -18,7 +18,7 @@ use crate::config::options::Options;
 use crate::pager::mode::Mode;
 use crate::pager::notice::Notice;
 use crate::pager::prompt::SearchPrompt;
-pub use crate::pager::render::print_screen;
+pub use crate::pager::render::render_gutter;
 use crate::pager::search::SearchState;
 use crate::scroll::{self, Anchor};
 use crate::search::Matcher;
@@ -43,6 +43,7 @@ const HELP: &str = r"page-rs
   C-c / Esc              stop searching (search mode)
   M-r                    toggle between regex and substring modes
   M-c                    cycle between smart -> sensitive -> insensitive case
+  M-s                    toggle status bar
   h / ?                  this help
   q / Esc / C-c          quit
 ";
@@ -109,7 +110,7 @@ impl Pager {
       buffer,
       title,
       top: Anchor::default(),
-      viewport: Viewport::new(usize::from(width), usize::from(height)),
+      viewport: Viewport::new(usize::from(width), usize::from(height), options.status_bar),
       running: true,
       dirty: true,
       mode: Mode::Normal,
@@ -199,7 +200,8 @@ impl Pager {
         Mode::Search(_) => self.handle_search_key(key_event),
       },
       Event::Resize(width, height) => {
-        self.viewport = Viewport::new(usize::from(width), usize::from(height));
+        let status_bar = self.viewport.status_bar();
+        self.viewport = Viewport::new(usize::from(width), usize::from(height), status_bar);
         // A row or column offset is meaningless after the size changes.
         self.top.row = 0;
         self.left = 0;
@@ -262,7 +264,7 @@ impl Pager {
     use Action::{
       GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help, LineDown, LineUp, PageDown, PageUp,
       Quit, ScrollHome, ScrollLeft, ScrollRight, SearchBackward, SearchCaseToggle, SearchForward,
-      SearchModeToggle, SearchStart,
+      SearchModeToggle, SearchStart, StatusBarToggle,
     };
 
     let body = self.viewport.body_height();
@@ -293,8 +295,19 @@ impl Pager {
       },
       SearchModeToggle => self.toggle_search_mode(),
       SearchCaseToggle => self.toggle_search_case(),
+      StatusBarToggle => self.toggle_status_bar(),
     }
     self.dirty();
+  }
+
+  fn toggle_status_bar(&mut self) {
+    self.viewport.toggle_status_bar();
+    // the body height changed, so the scroll position may no longer be valid.
+    if self.following {
+      self.jump_to_bottom();
+    } else {
+      self.set_top(self.top);
+    }
   }
 
   fn scroll_vertical(&mut self, up: bool, rows: usize) {

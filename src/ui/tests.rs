@@ -1,6 +1,7 @@
 #![allow(clippy::literal_string_with_formatting_args)] // status templates are not Rust format strings
 
 use super::*;
+use crate::ui::status::StatusContext;
 
 fn context(reading: bool) -> StatusContext<'static> {
   StatusContext {

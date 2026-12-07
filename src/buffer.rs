@@ -1,7 +1,7 @@
 use std::fs::File;
 use std::io::{self, Read};
 use std::ops::{Deref, Range};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::thread;
 use std::time::Duration;
@@ -9,8 +9,6 @@ use std::time::Duration;
 use anyhow::Context;
 use memchr::memchr_iter;
 use memmap2::{Mmap, MmapOptions};
-
-use crate::config::cli::Input;
 
 /// Files below ~64KiB are faster to load using `read()` instead of `mmap()`-ing them.
 const MMAP_THRESHOLD: usize = 64 * 1024; // 64 KiB
@@ -23,6 +21,22 @@ const STDIN_QUEUE: usize = 32;
 
 /// Bytes to bound `Buffer::wait_for_lines`.
 const WAIT_BYTE_CAP: usize = 1024 * 1024;
+
+/// The kind of input we have.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Input {
+  Stdin,
+  Path(PathBuf),
+}
+
+impl std::fmt::Display for Input {
+  fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    match self {
+      Self::Stdin => write!(f, "[stdin]"),
+      Self::Path(path) => write!(f, "{}", path.display()),
+    }
+  }
+}
 
 enum BufferSource {
   Mmap(Mmap),

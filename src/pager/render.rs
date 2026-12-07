@@ -1,22 +1,23 @@
-use std::io::{self, Write};
+use std::io;
 
 use crossterm::cursor::{MoveTo, SetCursorStyle};
 use crossterm::queue;
-use crossterm::style::{Attributes, Color, Print, ResetColor, SetForegroundColor};
+use crossterm::style::{
+  Attributes, Color, Colors, Print, ResetColor, SetBackgroundColor, SetColors, SetForegroundColor,
+};
 use crossterm::terminal::{Clear, ClearType};
 
 use super::mode::Mode;
 use super::{HELP, Pager};
-use crate::buffer::Buffer;
-use crate::config::options::Options;
 use crate::search::SearchError;
 use crate::text::ansi::Style;
-use crate::text::{Highlight, ParsedLine, WrapMode};
-use crate::ui::viewport::Viewport;
-use crate::ui::{BarContent, StatusContext, display_width};
+use crate::text::{Highlight, WrapMode};
+use crate::ui::bar::BarContent;
+use crate::ui::display_width;
+use crate::ui::status::StatusContext;
 
 const SEP: &str = "/";
-const SPACE_LEN: usize = 3;
+const SPACE_LEN: usize = 5;
 
 impl Pager {
   /// Render the current frame to `out`.
@@ -32,7 +33,9 @@ impl Pager {
     }
   }
 
+  #[allow(clippy::similar_names)] // whatever
   fn render_normal(&mut self, out: &mut impl io::Write) -> anyhow::Result<()> {
+    hide_cursor(out)?;
     self
       .buffer
       .index_till_line(self.viewport.bottom_line(self.top.line));
@@ -60,7 +63,9 @@ impl Pager {
           let window = self.parsed_buf.column_window(self.left, content_width);
           let cursor_row = u16::try_from(screen_row)?;
           queue!(out, MoveTo(0, cursor_row), Clear(ClearType::CurrentLine))?;
-          render_gutter(out, line, true, gutter, self.opts.ui.theme.gutter_fg)?;
+          let gutter_fg = self.opts.ui.theme.gutter_fg;
+          let gutter_bg = self.opts.ui.theme.gutter_bg;
+          render_gutter(out, line, true, gutter, gutter_fg, gutter_bg)?;
           if window.pad > 0 {
             queue!(
               out,
@@ -89,7 +94,9 @@ impl Pager {
             let cursor_row = u16::try_from(screen_row)?;
             queue!(out, MoveTo(0, cursor_row), Clear(ClearType::CurrentLine))?;
             let first_row = start_row == 0 && offset == 0;
-            render_gutter(out, line, first_row, gutter, self.opts.ui.theme.gutter_fg)?;
+            let gutter_fg = self.opts.ui.theme.gutter_fg;
+            let gutter_bg = self.opts.ui.theme.gutter_bg;
+            render_gutter(out, line, first_row, gutter, gutter_fg, gutter_bg)?;
             self
               .parsed_buf
               .render_range(out, range, &self.highlight_buf)?;
@@ -108,13 +115,14 @@ impl Pager {
         out,
         MoveTo(0, cursor_row),
         Clear(ClearType::CurrentLine),
-        SetForegroundColor(self.opts.ui.theme.filler_fg),
+        SetForegroundColor(self.opts.ui.theme.filler),
         Print("~"),
         ResetColor
       )?;
     }
-
-    self.render_status(out)?;
+    if self.viewport.status_bar() || self.notice.as_ref().is_some_and(|n| n.top == self.top) {
+      self.render_status(out)?;
+    }
     Ok(())
   }
 
@@ -135,7 +143,6 @@ impl Pager {
       &BarContent::Message("Press any key to close."),
       &mut self.status_buf,
     )?;
-    hide_cursor(out)?;
     Ok(())
   }
 
@@ -159,7 +166,6 @@ impl Pager {
       &BarContent::Status(&context),
       &mut self.status_buf,
     )?;
-    hide_cursor(out)?;
     Ok(())
   }
 
@@ -173,6 +179,7 @@ impl Pager {
     let query = prompt.query();
     let error = prompt.error.as_ref().map_or("", SearchError::message);
 
+    // FIXME: fragile calculation
     let prefix_len = mode.len() + case.len() + SEP.len() + SPACE_LEN;
     let prompt_len = display_width(prompt.before_cursor());
     let width = (prefix_len + prompt_len).min(self.viewport.width().saturating_sub(1));
@@ -183,7 +190,7 @@ impl Pager {
       out,
       footer_row,
       self.viewport.width(),
-      &BarContent::Fmt(format_args!("{mode} {case} {SEP} {query} {error}")),
+      &BarContent::Fmt(format_args!("[{mode}|{case}] {SEP} {query} {error}")),
       &mut self.status_buf,
     )?;
     show_cursor(out, col, footer_row)?;
@@ -225,51 +232,13 @@ impl Pager {
   }
 }
 
-/// Print all of `buffer` to `out`, without entering the alternate terminal screen.
-///
-/// # Errors
-///
-/// Returns an error if writing to `out` fails.
-pub fn print_screen(
-  buffer: &Buffer,
-  opts: &Options,
-  viewport: Viewport,
-  out: &mut impl Write,
-) -> anyhow::Result<()> {
-  let gutter = viewport.gutter_width(opts.line_numbers, buffer.line_count());
-  let width = viewport.content_width(gutter);
-  let gutter_fg = opts.ui.theme.gutter_fg;
-  let mut parse_buf = ParsedLine::default();
-
-  for line in 0..buffer.line_count() {
-    let Some(raw) = buffer.line_bytes(line) else {
-      break;
-    };
-    parse_buf.parse(raw, opts.ansi, opts.tab_width);
-
-    if opts.wrap == WrapMode::None {
-      render_gutter(out, line, true, gutter, gutter_fg)?;
-      parse_buf.render_range(out, 0..parse_buf.text().len(), &[])?;
-      writeln!(out)?;
-    } else {
-      for (index, row) in parse_buf.rows(width, opts.wrap).enumerate() {
-        render_gutter(out, line, index == 0, gutter, gutter_fg)?;
-        parse_buf.render_range(out, row, &[])?;
-        writeln!(out)?;
-      }
-    }
-  }
-
-  out.flush()?;
-  Ok(())
-}
-
-fn render_gutter(
+pub fn render_gutter(
   out: &mut impl io::Write,
   line: usize,
   first_row: bool,
   gutter: usize,
   fg: Color,
+  bg: Color,
 ) -> anyhow::Result<()> {
   if gutter == 0 {
     return Ok(());
@@ -279,12 +248,17 @@ fn render_gutter(
     let number_width = gutter - 1;
     queue!(
       out,
-      SetForegroundColor(fg),
+      SetColors(Colors::new(fg, bg)),
       Print(format_args!("{:>number_width$} ", line + 1)),
       ResetColor
     )?;
   } else {
-    queue!(out, Print(format_args!("{:width$}", "", width = gutter)))?;
+    queue!(
+      out,
+      SetBackgroundColor(bg),
+      Print(format_args!("{:width$}", "", width = gutter)),
+      ResetColor
+    )?;
   }
 
   Ok(())

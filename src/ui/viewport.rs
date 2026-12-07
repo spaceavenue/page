@@ -3,6 +3,7 @@
 pub struct Viewport {
   width: usize,
   height: usize,
+  status_bar: bool,
 }
 
 /// Below this width a line-number gutter leaves too little room for content.
@@ -13,8 +14,12 @@ const MIN_GUTTER_DIGITS: usize = 3;
 impl Viewport {
   /// Create a viewport from terminal dimensions.
   #[must_use]
-  pub const fn new(width: usize, height: usize) -> Self {
-    Self { width, height }
+  pub const fn new(width: usize, height: usize, status_bar: bool) -> Self {
+    Self {
+      width,
+      height,
+      status_bar,
+    }
   }
 
   /// Get viewport width.
@@ -30,6 +35,17 @@ impl Viewport {
     self.height
   }
 
+  /// Check if status bar is enabled.
+  #[must_use]
+  pub const fn status_bar(self) -> bool {
+    self.status_bar
+  }
+
+  /// Toggle status bar.
+  pub const fn toggle_status_bar(&mut self) {
+    self.status_bar.toggle();
+  }
+
   /// Index of the last terminal row, used by the status bar and help footer.
   #[must_use]
   pub const fn last_row(self) -> usize {
@@ -39,7 +55,10 @@ impl Viewport {
   /// Number of rows available for content.
   #[must_use]
   pub const fn body_height(self) -> usize {
-    self.last_row()
+    if self.status_bar {
+      return self.last_row();
+    }
+    self.height
   }
 
   /// Width available for content after reserving `gutter` columns.
@@ -89,21 +108,29 @@ mod tests {
   use super::*;
 
   #[test]
+  fn hidden_status_bar_gives_its_row_to_the_body() {
+    let mut viewport = Viewport::new(80, 24, false);
+    assert_eq!(viewport.body_height(), 24);
+    viewport.toggle_status_bar();
+    assert_eq!(viewport.body_height(), 23);
+  }
+
+  #[test]
   fn dimensions_and_body_height() {
-    let viewport = Viewport::new(80, 24);
+    let viewport = Viewport::new(80, 24, true);
     assert_eq!(viewport.width(), 80);
     assert_eq!(viewport.height(), 24);
     assert_eq!(viewport.body_height(), 23);
     assert_eq!(viewport.last_row(), 23);
 
-    let zero = Viewport::new(80, 0);
+    let zero = Viewport::new(80, 0, true);
     assert_eq!(zero.body_height(), 0);
     assert_eq!(zero.last_row(), 0);
   }
 
   #[test]
   fn content_width_reserves_gutter_and_never_reaches_zero() {
-    let viewport = Viewport::new(80, 24);
+    let viewport = Viewport::new(80, 24, true);
     assert_eq!(viewport.content_width(0), 80);
     assert_eq!(viewport.content_width(4), 76);
     assert_eq!(viewport.content_width(100), 1);
@@ -111,7 +138,7 @@ mod tests {
 
   #[test]
   fn bottom_line_saturates() {
-    let viewport = Viewport::new(80, 24);
+    let viewport = Viewport::new(80, 24, true);
     assert_eq!(viewport.bottom_line(0), 23);
     assert_eq!(viewport.bottom_line(100), 123);
     assert_eq!(viewport.bottom_line(usize::MAX), usize::MAX);
@@ -119,19 +146,19 @@ mod tests {
 
   #[test]
   fn gutter_width_rules() {
-    let viewport = Viewport::new(80, 24);
+    let viewport = Viewport::new(80, 24, true);
     assert_eq!(viewport.gutter_width(false, 1_000), 0);
     assert_eq!(viewport.gutter_width(true, 1), 4);
     assert_eq!(viewport.gutter_width(true, 120), 4);
     assert_eq!(viewport.gutter_width(true, 1_000), 5);
 
-    let narrow = Viewport::new(7, 24);
+    let narrow = Viewport::new(7, 24, true);
     assert_eq!(narrow.gutter_width(true, 1_000), 0);
   }
 
   #[test]
   fn percent_bounds() {
-    let viewport = Viewport::new(80, 24);
+    let viewport = Viewport::new(80, 24, true);
     assert_eq!(viewport.percent(0, 120), 0);
     assert_eq!(viewport.percent(97, 120), 100);
     assert_eq!(viewport.percent(200, 120), 100);

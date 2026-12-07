@@ -109,6 +109,8 @@ page --tab-width 4 source_code.rs
 |       | `--manpage`          | Generate `man` page                                                | -       |
 |       | `--config`           | Path to config file                                                | -       |
 |       | `--no-config`        | Don't read from config file                                        | -       |
+|       | `--status-bar`       | Render status bar                                                  | -       |
+|       | `--no-status-bar`    | Don't render status bar                                            | -       |
 | `-h`  | `--help`             | Print help                                                         | -       |
 
 ### Keybinds
@@ -158,6 +160,10 @@ ansi = true
 tab-width = 8
 # true/false
 print-if-fits = false
+# true/false
+status-bar = true
+# string of tokens
+status-template = "{filename} {lines}{plus} lines {percent}% {state} {notice}"
 # search options
 [search]
 # match/ignore/smart

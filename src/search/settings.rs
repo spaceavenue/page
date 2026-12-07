@@ -22,8 +22,8 @@ impl SearchMode {
   #[must_use]
   pub const fn label(self) -> &'static str {
     match self {
-      Self::Substring => "[substring]",
-      Self::Regex => "[regex]",
+      Self::Substring => "literal",
+      Self::Regex => "regex",
     }
   }
 }
@@ -44,9 +44,9 @@ impl SearchCase {
   /// Label used by the search input.
   pub const fn label(self) -> &'static str {
     match self {
-      Self::Smart => "[smart-case]",
-      Self::Insensitive => "[ignore-case]",
-      Self::Sensitive => "[match-case]",
+      Self::Smart => "smart",
+      Self::Insensitive => "ignore",
+      Self::Sensitive => "match",
     }
   }
 

@@ -24,6 +24,8 @@ pub struct Options {
   pub ui: Ui,
   /// Print directly to screen.
   pub print_if_fits: bool,
+  /// Whether to show the status bar.
+  pub status_bar: bool,
 }
 
 impl Default for Options {
@@ -37,6 +39,7 @@ impl Default for Options {
       search_settings: SearchSettings::default(),
       ui: Ui::default(),
       print_if_fits: false,
+      status_bar: true,
     }
   }
 }

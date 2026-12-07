@@ -55,6 +55,7 @@ keymap! {
     SearchBackward   => ['N'],
     SearchModeToggle => [ALT + 'r'],
     SearchCaseToggle => [ALT + 'c'],
+    StatusBarToggle  => [ALT + 's'],
     Help             => ['h', '?'],
 }
 
