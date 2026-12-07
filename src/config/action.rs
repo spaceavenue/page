@@ -1,28 +1,5 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-/// User-facing actions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Action {
-  LineUp,
-  LineDown,
-  PageUp,
-  PageDown,
-  HalfPageUp,
-  HalfPageDown,
-  GotoTop,
-  GotoBottom,
-  ScrollLeft,
-  ScrollRight,
-  ScrollHome,
-  SearchStart,
-  SearchForward,
-  SearchBackward,
-  SearchModeToggle,
-  SearchCaseToggle,
-  Help,
-  Quit,
-}
-
 /// Defines a keymap as a slice of `(Action, &[(KeyModifiers, KeyCode)])`.
 ///
 /// Each action lists any number of keys, separated by commas. A key is either a bare code or one or
@@ -48,10 +25,11 @@ macro_rules! keymap {
     )
   };
 
-  (
-    $vis:vis $name:ident:
-    $($action:ident => [$($keys:tt)*]),+ $(,)?
-  ) => {
+  ($vis:vis $name:ident: $($(#[$doc:meta])* $action:ident => [$($keys:tt)*]),+ $(,)?) => {
+    /// User-facing actions.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Action { $($(#[$doc])* $action),+ }
+
     $vis const $name: &[(Action, &[(KeyModifiers, KeyCode)])] = &[
       $((Action::$action, keymap!(@keys [] $($keys)*))),+
     ];
@@ -80,6 +58,7 @@ keymap! {
     Help             => ['h', '?'],
 }
 
+/// Get the action for this key event.
 #[must_use]
 pub fn action_for_key(key: KeyEvent) -> Option<Action> {
   let mods = match key.code {

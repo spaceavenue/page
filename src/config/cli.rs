@@ -1,8 +1,10 @@
-use std::env;
+use std::io::ErrorKind::NotFound;
 use std::io::{IsTerminal, Write, stdout};
 use std::num::NonZeroUsize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::{env, fs};
 
+use anyhow::{Result, anyhow};
 use clap::error::ErrorKind;
 use clap::{Command, CommandFactory, Parser, ValueEnum, value_parser};
 use clap_complete::Shell::{Bash, Elvish, Fish, PowerShell, Zsh};
@@ -10,8 +12,8 @@ use clap_complete::{Generator, generate};
 use clap_complete_nushell::Nushell;
 use clap_mangen::Man;
 
-use crate::config::less;
 use crate::config::options::Options;
+use crate::config::{file, less, toml};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
 
@@ -140,6 +142,14 @@ struct Args {
   #[arg(long, conflicts_with = "print_if_fits")]
   no_print_if_fits: bool,
 
+  /// Read the config from FILE.
+  #[arg(long = "config", value_name = "FILE")]
+  config: Option<PathBuf>,
+
+  /// Don't read a config file.
+  #[arg(long = "no-config", conflicts_with = "config")]
+  no_config: bool,
+
   /// Generate shell completions.
   #[arg(long = "completions", value_enum, value_name = "SHELL")]
   completions: Option<CompletionShell>,
@@ -160,17 +170,22 @@ pub struct Cli {
   pub options: Options,
 }
 
-impl From<Args> for Cli {
-  fn from(args: Args) -> Self {
+impl Cli {
+  /// Combine options from various places. The order is:
+  /// config file -> `$LESS` -> CLI flags.
+  fn from_args(args: Args, config: Option<(&Path, &str)>, less: &str) -> Result<Self> {
     let mut options = Options::default();
-    less::apply(&mut options, &env::var("LESS").unwrap_or_default());
+    if let Some((path, text)) = config {
+      let table = toml::parse(text).map_err(|e| anyhow!("{}: {e}", path.display()))?;
+      file::apply(&mut options, &table).map_err(|e| anyhow!("{}: {e}", path.display()))?;
+    }
+    less::apply(&mut options, less);
 
     let input = match args.file {
       Some(p) if p.as_os_str() == "-" => Input::Stdin,
       Some(p) => Input::Path(p),
       None => Input::Stdin,
     };
-
     if args.no_wrap {
       options.wrap = WrapMode::None;
     } else if let Some(wrap) = args.wrap {
@@ -210,12 +225,14 @@ impl From<Args> for Cli {
     }
 
     options.initial_follow = args.follow;
-    options.ansi = !args.no_ansi;
+    if args.no_ansi {
+      options.ansi = false;
+    }
     options.line_numbers = !args.no_line_numbers && (options.line_numbers || args.line_numbers);
     options.print_if_fits =
       (!args.no_print_if_fits && (options.print_if_fits || args.print_if_fits)) && !args.follow;
 
-    Self { input, options }
+    Ok(Self { input, options })
   }
 }
 
@@ -225,7 +242,7 @@ impl Cli {
     let args = Args::parse();
     let mut cmd = Args::command();
 
-    let err = |e: anyhow::Error| {
+    let err = |e: anyhow::Error| -> ! {
       eprintln!("{e:#}");
       std::process::exit(1)
     };
@@ -252,12 +269,43 @@ impl Cli {
         )
         .exit();
     }
+    let config = if args.no_config {
+      None
+    } else {
+      read_config(args.config.as_deref()).unwrap_or_else(|e| err(e))
+    };
+    let less = env::var("LESS").unwrap_or_default();
+    let config = config.as_ref().map(|(p, s)| (p.as_path(), s.as_str()));
 
-    Self::from(args)
+    Self::from_args(args, config, &less).unwrap_or_else(|e| err(e))
   }
 }
 
-fn gen_completions(cmd: &mut Command, shell: CompletionShell) -> anyhow::Result<()> {
+/// `$XDG_CONFIG_HOME/page/config.toml`, or `$HOME/.config/page/config.toml`.
+fn default_config_path() -> Option<PathBuf> {
+  let base = env::var_os("XDG_CONFIG_HOME")
+    .filter(|v| !v.is_empty())
+    .map(PathBuf::from)
+    .or_else(|| env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+  Some(base.join("page").join("config.toml"))
+}
+
+fn read_config(given: Option<&Path>) -> Result<Option<(PathBuf, String)>> {
+  let (path, needed) = match given {
+    Some(p) => (p.to_path_buf(), true),
+    None => match default_config_path() {
+      Some(p) => (p, false),
+      None => return Ok(None),
+    },
+  };
+  match fs::read_to_string(&path) {
+    Ok(text) => Ok(Some((path, text))),
+    Err(e) if e.kind() == NotFound && !needed => Ok(None),
+    Err(e) => Err(anyhow!("{}: {e}", path.display())),
+  }
+}
+
+fn gen_completions(cmd: &mut Command, shell: CompletionShell) -> Result<()> {
   let mut buf = Vec::new();
   match shell {
     CompletionShell::Bash => render(Bash, cmd, &mut buf),
@@ -276,7 +324,7 @@ fn render<G: Generator>(generator: G, cmd: &mut Command, buf: &mut Vec<u8>) {
   generate(generator, cmd, bin_name, buf);
 }
 
-fn gen_manpage(cmd: Command) -> anyhow::Result<()> {
+fn gen_manpage(cmd: Command) -> Result<()> {
   let mut w = Vec::new();
   Man::new(cmd).render(&mut w)?;
   stdout().lock().write_all(&w)?;
@@ -304,7 +352,13 @@ mod tests {
   {
     let args = iter::once(String::from("page")).chain(args.into_iter().map(Into::into));
     let args = Args::try_parse_from(args)?;
-    Ok(Cli::from(args))
+    Cli::from_args(args, None, "")
+  }
+
+  fn with_config(args: &[&str], config: &str, less: &str) -> anyhow::Result<Cli> {
+    let args = iter::once("page").chain(args.iter().copied());
+    let args = Args::try_parse_from(args)?;
+    Cli::from_args(args, Some((Path::new("test.toml"), config)), less)
   }
 
   #[test]
@@ -342,5 +396,30 @@ mod tests {
   fn invalid_tab_widths_rejected() {
     assert!(try_parse_args(["--tab-width", "0", "file"]).is_err());
     assert!(try_parse_args(["--tab-width", "257", "file"]).is_err());
+  }
+
+  #[test]
+  fn config_overrides_defaults() {
+    let cli = with_config(&["f"], "wrap = \"hard\"", "").unwrap();
+    assert_eq!(cli.options.wrap, WrapMode::Hard);
+  }
+
+  #[test]
+  fn precedence_check() {
+    // config turns it on
+    let cli = with_config(&["f"], "print-if-fits = true", "").unwrap();
+    assert!(cli.options.print_if_fits);
+    // config turns it off, LESS turns it on
+    let cli = with_config(&["f"], "line-numbers = false", "F").unwrap();
+    assert!(!cli.options.line_numbers);
+    // config turns it off, LESS turns it on, cli turns it off
+    let cli = with_config(&["--no-print-if-fits", "f"], "print-if-fits = false", "").unwrap();
+    assert!(!cli.options.print_if_fits);
+  }
+
+  #[test]
+  fn explicit_config_must_exist() {
+    let missing = Path::new("/blah/page/config.toml");
+    assert!(read_config(Some(missing)).is_err());
   }
 }

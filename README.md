@@ -32,7 +32,7 @@ cargo install page
 From the `main` branch:
 
 ```bash
-cargo install --git https://github.com/spaceavenue/page.git
+cargo install --git 'https://github.com/spaceavenue/page.git' page
 ```
 
 ### Building
@@ -88,22 +88,28 @@ page --tab-width 4 source_code.rs
 
 ### Command-Line Options
 
-| Short | Long              | Description                                                  | Default |
-|-------|-------------------|--------------------------------------------------------------|---------|
-| `-f`  | `--follow`        | Follow mode (scroll as new input arrives on stdin)           | `false` |
-| `-w`  | `--wrap <MODE>`   | Line wrap strategy: `soft` (word boundary), `hard`, or `off` | `soft`  |
-| `-W`  | `--no-wrap`       | Alias for `--wrap off`                                       | `false` |
-|       | `--no-ansi`       | Disable ANSI/SGR escape codes parsing                        | `false` |
-| `-N`  | `--line-numbers`  | Show line numbers in gutter                                  | `false` |
-| `-F`  | `--print-if-fits` | Print directly to terminal if input fits                     | `false` |
-| `-t`  | `--tab-width <N>` | Number of columns between tab stops (1–256)                  | `8`     |
-| `-c`  | `--case <CASE>`   | Case sensitivity of the search: `smart`, `match`, `ignore`   | `smart` |
-| `-s`  | `--case match`    | Alias for `--case match`                                     | -       |
-| `-i`  | `--case ignore`   | Alias for `--case ignore`                                    | -       |
-| `-S`  | `--case smart`    | Alias for `--case smart`                                     | -       |
-| `-e`  | `--regex`         | Set initial search mode to regex                             | `false` |
-| `-l`  | `--literal`       | Set initial search mode to literal                           | `true`  |
-| `-h`  | `--help`          | Print help                                                   | -       |
+| Short | Long                 | Description                                                        | Default |
+|-------|----------------------|--------------------------------------------------------------------|---------|
+| `-f`  | `--follow`           | Follow mode (scroll as new input arrives on stdin)                 | `false` |
+| `-w`  | `--wrap <MODE>`      | Line wrap strategy: `soft` (word boundary), `hard`, or `off`       | `soft`  |
+| `-W`  | `--no-wrap`          | Alias for `--wrap off`                                             | `false` |
+|       | `--no-ansi`          | Disable ANSI/SGR escape codes parsing                              | `false` |
+| `-N`  | `--line-numbers`     | Show line numbers in gutter                                        | `false` |
+|       | `--no-line-numbers`  | Don't show line numbers in gutter                                  | `true`  |
+| `-F`  | `--print-if-fits`    | Print directly to terminal if input fits                           | `false` |
+|       | `--no-print-if-fits` | Don't print directly to terminal if input fits                     | `true`  |
+| `-t`  | `--tab-width <N>`    | Number of columns between tab stops (1–256)                        | `8`     |
+| `-c`  | `--case <CASE>`      | Case sensitivity of the search: `smart`, `match`, `ignore`         | `smart` |
+| `-s`  | `--case match`       | Alias for `--case match`                                           | -       |
+| `-i`  | `--case ignore`      | Alias for `--case ignore`                                          | -       |
+| `-S`  | `--case smart`       | Alias for `--case smart`                                           | -       |
+| `-e`  | `--regex`            | Set initial search mode to regex                                   | `false` |
+| `-l`  | `--literal`          | Set initial search mode to literal                                 | `true`  |
+|       | `--completions`      | Generate shell completions                                         | -       |
+|       | `--manpage`          | Generate `man` page                                                | -       |
+|       | `--config`           | Path to config file                                                | -       |
+|       | `--no-config`        | Don't read from config file                                        | -       |
+| `-h`  | `--help`             | Print help                                                         | -       |
 
 ### Keybinds
 
@@ -123,9 +129,48 @@ page --tab-width 4 source_code.rs
 | `h` / `?`                       | Show the keymap               |
 | `q` / `Esc` / `Ctrl-C`          | Exit the pager                |
 
+### Config File
+
+You can configure `page` via a config file.
+
+By default, it will read from `$XDG_CONFIG_HOME/page/config.toml`, or `$HOME/.config/page/config.toml` if `XDG_CONFIG_HOME` is unset.
+
+To specify your own config file path, use `--config`, or disable reading config with `--no-config`.
+Note that if an explicitly provided path doesnt exist, it will return an error.
+
+The format is a subset of TOML. The following is not allowed, and will result in an error:
+- Keys with special chars other than `-` and `_`. This includes whitespace, so `"some key"` doesnt work.
+- Multi-line strings/literals.
+- Floating point values.
+- Strings with escaped values other than: `\\, \", \n, \r, \t`.
+- Inline tables (likes `these = { some = "hey guys", final = "jarona" }`).
+- Table arrays like `[[allaccordingtoplant]]`
+
+Accepted keys (with their default values) are:
+```
+# soft, hard, off
+wrap = "soft"
+# true/false
+line-numbers = false
+# true/false
+ansi = true
+# integer, 1 to 256
+tab-width = 8
+# true/false
+print-if-fits = false
+# search options
+[search]
+# match/ignore/smart
+case = "smart"
+# literal/regex
+mode = "literal"
+```
+
+The order of precedence for options is: defaults -> config file -> `$LESS` -> CLI options.
+
 ### `$LESS` Compatibility
 
-Programs like `git` and `journalctl` commonly configure `less` through the `$LESS` environment variable, so `page` parses it to offer basic `less` compatibility as well. This allows using `PAGER=page` to *some* extent.
+Many programs (like `git` and `journalctl`) commonly configure `less` through the `$LESS` environment variable, so `page` parses it to offer basic `less` compatibility as well. This allows using `PAGER=page` to *some* extent.
 
 This does mean there's a disconnect between the CLI options (as in `LESS=S page` != `page -S`). This is a deliberate compromise for compatibility sake, don't rely on it.
 
@@ -145,7 +190,7 @@ Some limitations:
 - Startup commands (`+F`, `+G`, ...) are skipped.
 - Resetting an option with `-+` is not supported.
 - Long options must be written in full. Abbreviations are not recognized.
-- Command-line flags take precedence over `$LESS`. There are no flags to turn line numbers or print-if-fits off (though `--follow` always disables print-if-fits).
+- Command-line flags take precedence over `$LESS`.
 
 ## Architecture
 
