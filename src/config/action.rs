@@ -62,6 +62,9 @@ keymap! {
 /// Get the action for this key event.
 #[must_use]
 pub fn action_for_key(key: KeyEvent) -> Option<Action> {
+  if !key.is_press() {
+    return None;
+  }
   let mods = match key.code {
     // a caveat here is crossterm will send, for eg, Shift+g as Char(G), KeyModifiers::SHIFT. we can
     // just match on capital letters, so remove the Shift modifier.

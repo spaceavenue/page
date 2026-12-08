@@ -232,6 +232,9 @@ impl Pager {
     let Mode::Search(prompt) = &mut self.mode else {
       return;
     };
+    if !key_event.is_press() {
+      return;
+    }
     let ctrl = key_event.modifiers.contains(KeyModifiers::CONTROL);
     let alt = key_event.modifiers.contains(KeyModifiers::ALT);
     match key_event.code {
