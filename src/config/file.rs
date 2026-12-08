@@ -79,6 +79,17 @@ fn range(key: &str, e: &Entry, range: RangeInclusive<u64>) -> Result<u64, TomlEr
   Ok(n)
 }
 
+#[cold]
+#[inline(never)]
+fn unknown_key(key: &str, line: usize) -> TomlError {
+  let mut valid = KEYS.join(", ");
+  for (name, _) in THEME_MAP {
+    valid.push_str(", theme.");
+    valid.push_str(name);
+  }
+  bad(line, format!("unknown key `{key}`; valid keys: {valid}"))
+}
+
 /// Recognized keys outside `[theme]`, whose keys come from `THEME_MAP`.
 const KEYS: &[&str] = &[
   "wrap",
@@ -149,14 +160,7 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
       {
         *found.1(&mut opts.ui.theme) = color(key, e)?;
       },
-      _ => {
-        let theme = THEME_MAP.iter().map(|(name, _)| format!("theme.{name}"));
-        let valid: Vec<_> = KEYS.iter().map(ToString::to_string).chain(theme).collect();
-        return Err(bad(
-          e.line,
-          format!("unknown key `{key}`; valid keys: {}", valid.join(", ")),
-        ));
-      },
+      _ => return Err(unknown_key(key, e.line)),
     }
   }
   Ok(())
