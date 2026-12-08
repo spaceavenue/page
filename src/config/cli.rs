@@ -14,6 +14,7 @@ use crate::buffer::Input;
 use crate::config::{Options, load};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
+use crate::ui::theme::BuiltinTheme;
 
 /// CLI choices for `--wrap` option.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
@@ -30,10 +31,16 @@ enum CliWrap {
 enum CliCase {
   #[default]
   Smart,
-  #[value(name = "match")]
-  Sensitive,
-  #[value(name = "ignore")]
-  Insensitive,
+  Match,
+  Ignore,
+}
+
+/// CLI choices for `--theme` option.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
+enum CliTheme {
+  #[default]
+  Dark,
+  Light,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
@@ -141,6 +148,10 @@ pub struct Args {
   #[arg(long = "no-config", conflicts_with = "config")]
   pub no_config: bool,
 
+  /// Apply a built-in theme (default: dark).
+  #[arg(long = "theme")]
+  theme: Option<CliTheme>,
+
   /// Generate shell completions.
   #[arg(long = "completions", value_enum, value_name = "SHELL")]
   completions: Option<CompletionShell>,
@@ -196,8 +207,8 @@ impl Cli {
     } else if let Some(case) = args.case {
       match case {
         CliCase::Smart => SearchCase::Smart,
-        CliCase::Sensitive => SearchCase::Sensitive,
-        CliCase::Insensitive => SearchCase::Insensitive,
+        CliCase::Match => SearchCase::Sensitive,
+        CliCase::Ignore => SearchCase::Insensitive,
       }
     } else {
       options.search_settings.case
@@ -207,14 +218,26 @@ impl Cli {
       options.tab_width = NonZeroUsize::new(usize::from(tab_width)).unwrap_or(NonZeroUsize::MIN);
     }
 
+    if let Some(theme) = args.theme {
+      options.ui.theme = match theme {
+        CliTheme::Dark => BuiltinTheme::Dark.into(),
+        CliTheme::Light => BuiltinTheme::Light.into(),
+      };
+    }
+
     options.initial_follow = args.follow;
+
     if args.no_ansi {
       options.ansi = false;
     }
+
     options.status_bar = !args.no_status_bar && (options.status_bar || args.status_bar);
+
     options.line_numbers = !args.no_line_numbers && (options.line_numbers || args.line_numbers);
+
     options.print_if_fits =
       (!args.no_print_if_fits && (options.print_if_fits || args.print_if_fits)) && !args.follow;
+
     Self { input, options }
   }
 }

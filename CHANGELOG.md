@@ -5,7 +5,21 @@ All notable changes to `page` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - Unreleased
+
+### Added
+- Builtin themes: `light`, `dark`
+  "light" and "dark" variants respect the configured terminal colors. "dark" is the same theme as
+  before, and is the default.
+- `--theme` to set a built-in theme at runtime.
+- Windows support, still experimental, still undecided.
+
+### Fixed
+- A bug causing both "key pressed" and "key release" keyboard events to be registered was fixed.
+  This occured on the Windows terminal, not sure if it affects any other.
+
 ## [0.6.0] - 2026-12-08
+
 ### Added
 - A config file. By default read from `$XDG_CONFIG_HOME/page/config.toml`,
   or `$HOME/.config/page/config.toml` if `XDG_CONFIG_HOME` is unset.
@@ -84,6 +98,7 @@ Initial unreleased development.
   status bar.
 - Command-line parsing with clap and a guard to restore terminal on exit/panic.
 
+[0.7.0]: https://github.com/spaceavenue/page/compare/v0.6.0...HEAD
 [0.6.0]: https://github.com/spaceavenue/page/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/spaceavenue/page/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/spaceavenue/page/releases/tag/v0.4.0
