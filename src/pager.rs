@@ -13,8 +13,8 @@ use crossterm::event::{Event, KeyEvent, KeyModifiers};
 use crossterm::{event, terminal};
 
 use crate::buffer::Buffer;
+use crate::config::Options;
 use crate::config::action::{Action, action_for_key};
-use crate::config::options::Options;
 use crate::pager::mode::Mode;
 use crate::pager::notice::Notice;
 use crate::pager::prompt::SearchPrompt;
@@ -40,9 +40,9 @@ const HELP: &str = r"page-rs
   Left / Right           scroll horizontally (no wrap mode)
   0                      reset horizontal scroll
   /                      start searching
-  C-c / Esc              stop searching (search mode)
-  M-r                    toggle between regex and substring modes
-  M-c                    cycle between smart -> sensitive -> insensitive case
+  C-c / Esc              stop searching (in search mode)
+  M-r                    toggle between regex and literal modes
+  M-c                    cycle between smart -> match -> ignore case
   M-s                    toggle status bar
   h / ?                  this help
   q / Esc / C-c          quit
@@ -101,22 +101,23 @@ impl Pager {
   /// # Errors
   ///
   /// Returns an error if querying the terminal dimensions fails.
-  pub fn new(buffer: Buffer, title: String, options: Options) -> anyhow::Result<Self> {
+  pub fn new(buffer: Buffer, title: String, opts: Options) -> anyhow::Result<Self> {
     let (width, height) = terminal::size()?;
-    let follow = options.initial_follow;
-    let search_state = SearchState::new(options.search_settings);
+    let viewport = Viewport::new(width.into(), height.into(), opts.status_bar);
+    let following = opts.initial_follow;
+    let search_state = SearchState::new(opts.search_settings);
 
     let mut pager = Self {
       buffer,
       title,
       top: Anchor::default(),
-      viewport: Viewport::new(usize::from(width), usize::from(height), options.status_bar),
+      viewport,
       running: true,
       dirty: true,
       mode: Mode::Normal,
       left: 0,
-      following: follow,
-      opts: options,
+      following,
+      opts,
       search_state,
       notice: None,
       row_cache: None,

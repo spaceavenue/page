@@ -5,10 +5,10 @@ use std::{env, fs};
 use anyhow::{Result, anyhow};
 
 use crate::config::cli::Args;
-use crate::config::options::Options;
-use crate::config::{file, less, toml};
+use crate::config::{Options, file, less, toml};
 
 /// Get default options overlaid with config file and `$LESS` values.
+// get a load of this guy
 pub fn load(args: &Args) -> Result<Options> {
   let config = if args.no_config {
     None

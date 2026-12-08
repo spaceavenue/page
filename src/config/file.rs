@@ -3,7 +3,7 @@ use std::ops::RangeInclusive;
 
 use crossterm::style::Color;
 
-use crate::config::options::Options;
+use crate::config::Options;
 use crate::config::toml::{Entry, Table, TomlError};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;

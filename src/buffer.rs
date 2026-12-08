@@ -164,6 +164,7 @@ impl Buffer {
       // SAFETY: if a file is truncated while open, we will receive a SIGBUS.
       let mmap = unsafe { MmapOptions::new().len(size).map(&file)? };
       // hint the kernel to perform bulk readahead and sequential TLB prep
+      #[cfg(unix)]
       let _ = mmap.advise(memmap2::Advice::Sequential);
       BufferSource::Mmap(mmap)
     };

@@ -2,7 +2,7 @@ use std::iter::{self, Peekable};
 use std::num::NonZeroUsize;
 use std::str::Chars;
 
-use crate::config::options::Options;
+use crate::config::Options;
 use crate::search::settings::SearchCase;
 use crate::text::WrapMode;
 

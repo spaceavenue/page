@@ -3,7 +3,7 @@ use std::io::ErrorKind::BrokenPipe;
 use std::io::{self, Result, Write};
 
 use crate::buffer::{Buffer, Input};
-use crate::config::options::Options;
+use crate::config::Options;
 use crate::pager::render_gutter;
 use crate::text::{ParsedLine, WrapMode};
 use crate::ui::viewport::Viewport;
