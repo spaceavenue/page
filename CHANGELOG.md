@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "light" and "dark" variants respect the configured terminal colors. "dark" is the same theme as
   before, and is the default.
 - `--theme` to set a built-in theme at runtime.
+- A new key `name` under `[theme]` to specify a builtin theme. Color values can still be provided
+  to override the theme.
 - Windows support, still experimental, still undecided.
 
 ### Fixed

@@ -108,6 +108,7 @@ page --tab-width 4 source_code.rs
 |       | `--completions`      | Generate shell completions                                         | -       |
 |       | `--manpage`          | Generate `man` page                                                | -       |
 |       | `--config`           | Path to config file                                                | -       |
+|       | `--theme`            | Set a builtin theme                                                | `dark`  |
 |       | `--no-config`        | Don't read from config file                                        | -       |
 |       | `--status-bar`       | Render status bar                                                  | -       |
 |       | `--no-status-bar`    | Don't render status bar                                            | -       |

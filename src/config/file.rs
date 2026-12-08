@@ -8,7 +8,7 @@ use crate::config::toml::{Entry, Table, TomlError};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
 use crate::ui::status::StatusTemplate;
-use crate::ui::theme::THEME_MAP;
+use crate::ui::theme::{BuiltinTheme, THEME_MAP};
 
 const fn bad(line: usize, msg: String) -> TomlError {
   TomlError { line, msg }
@@ -99,6 +99,7 @@ const KEYS: &[&str] = &[
   "print-if-fits",
   "status-format",
   "status-bar",
+  "theme.name",
   "search.case",
   "search.mode",
 ];
@@ -108,6 +109,10 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
   // `Table` is ordered by key, but we report problems in file order.
   let mut entries: Vec<_> = table.iter().collect();
   entries.sort_by_key(|(_, e)| e.line);
+
+  let mut base_theme = None;
+  let mut theme_overrides = Vec::new();
+
   for (key, e) in entries {
     match key.as_str() {
       "wrap" => {
@@ -155,13 +160,20 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
           ],
         )?;
       },
+      "theme.name" => base_theme = Some(str_opt(key, e, &[("light", BuiltinTheme::Light), ("dark", BuiltinTheme::Dark)])?),
       _ if let Some(theme) = key.strip_prefix("theme.")
         && let Some(found) = THEME_MAP.iter().find(|(t, _)| *t == theme) =>
       {
-        *found.1(&mut opts.ui.theme) = color(key, e)?;
+        theme_overrides.push((found.1, color(key, e)?));
       },
       _ => return Err(unknown_key(key, e.line)),
     }
+  }
+  if let Some(base) = base_theme {
+    opts.ui.theme = base.into();
+  }
+  for (m, c) in theme_overrides {
+    *m(&mut opts.ui.theme) = c;
   }
   Ok(())
 }
@@ -188,6 +200,7 @@ mod tests {
       ("print-if-fits", "true"),
       ("status-bar", "true"),
       ("status-format", "\"{{percent}}\""),
+      ("theme.name", "\"light\""),
       ("search.case", "\"smart\""),
       ("search.mode", "\"regex\""),
     ];
