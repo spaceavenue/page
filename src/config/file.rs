@@ -8,7 +8,7 @@ use crate::config::toml::{Entry, Table, TomlError};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
 use crate::ui::status::StatusTemplate;
-use crate::ui::theme::{BuiltinTheme, THEME_MAP};
+use crate::ui::theme::{BUILTIN_THEME_MAP, THEME_MAP};
 
 const fn bad(line: usize, msg: String) -> TomlError {
   TomlError { line, msg }
@@ -161,11 +161,7 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
         )?;
       },
       "theme.name" => {
-        base_theme = Some(str_opt(
-          key,
-          e,
-          &[("light", BuiltinTheme::Light), ("dark", BuiltinTheme::Dark)],
-        )?)
+        base_theme = Some(str_opt(key, e, BUILTIN_THEME_MAP)?);
       },
       _ if let Some(theme) = key.strip_prefix("theme.")
         && let Some(found) = THEME_MAP.iter().find(|(t, _)| *t == theme) =>

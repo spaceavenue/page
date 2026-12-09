@@ -16,33 +16,6 @@ use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
 use crate::ui::theme::BuiltinTheme;
 
-/// CLI choices for `--wrap` option.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
-enum CliWrap {
-  #[default]
-  Soft,
-  Hard,
-  #[value(name = "off", alias = "none")]
-  None,
-}
-
-/// CLI choices for `--case` option.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
-enum CliCase {
-  #[default]
-  Smart,
-  Match,
-  Ignore,
-}
-
-/// CLI choices for `--theme` option.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
-enum CliTheme {
-  #[default]
-  Dark,
-  Light,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 enum CompletionShell {
   Bash,
@@ -61,54 +34,28 @@ enum CompletionShell {
 #[derive(Parser)]
 #[command(version, about, author)]
 pub struct Args {
+  /// File to display, or '-' for stdin.
+  #[arg(value_name = "FILE")]
+  file: Option<PathBuf>,
+
   /// Follow stdin as new data arrives.
-  #[arg(short = 'f', long = "follow")]
+  #[arg(short = 'f', long)]
   follow: bool,
 
   /// Set line wrapping mode.
-  #[arg(short = 'w', long = "wrap", value_enum, conflicts_with = "no_wrap")]
-  wrap: Option<CliWrap>,
+  #[arg(short = 'w', long)]
+  wrap: Option<WrapMode>,
 
   /// Alias for `--wrap off`.
-  #[arg(short = 'W', long = "no-wrap")]
+  #[arg(short = 'W', long, conflicts_with = "wrap")]
   no_wrap: bool,
 
-  /// Set initial search case sensitivity.
-  #[arg(
-    short = 'c',
-    long = "case",
-    conflicts_with = "case_ignore",
-    conflicts_with = "case_match",
-    conflicts_with = "case_smart"
-  )]
-  case: Option<CliCase>,
-
-  /// Alias for `--case ignore`.
-  #[arg(short = 'i')]
-  case_ignore: bool,
-
-  /// Alias for `--case match`.
-  #[arg(short = 's')]
-  case_match: bool,
-
-  /// Alias for `--case smart`.
-  #[arg(short = 'S')]
-  case_smart: bool,
-
-  /// Set initial search mode to regex.
-  #[arg(short = 'e', long = "regex", conflicts_with = "literal")]
-  regex: bool,
-
-  /// Set initial search mode to literal.
-  #[arg(short = 'l', long = "literal", conflicts_with = "regex")]
-  literal: bool,
-
   /// Set tab stop width in columns (1..=256).
-  #[arg(short = 't', long = "tab-width", value_parser = value_parser!(u16).range(1..=256))]
+  #[arg(short = 't', long, value_parser = value_parser!(u16).range(1..=256))]
   tab_width: Option<u16>,
 
   /// Turn ANSI SGR escape sequence parsing off.
-  #[arg(long = "no-ansi")]
+  #[arg(long)]
   no_ansi: bool,
 
   /// In `less`, this turns on ANSI parsing, something we already do. Instead of erroring out, we
@@ -117,7 +64,7 @@ pub struct Args {
   ansi_passthrough: bool,
 
   /// Show line numbers in gutter.
-  #[arg(short = 'N', long = "line-numbers", default_value = "false")]
+  #[arg(short = 'N', long, default_value = "false")]
   line_numbers: bool,
 
   /// Don't show line numbers in gutter.
@@ -125,7 +72,7 @@ pub struct Args {
   no_line_numbers: bool,
 
   /// Print directly if input fits within terminal.
-  #[arg(short = 'F', long = "print-if-fits")]
+  #[arg(short = 'F', long)]
   print_if_fits: bool,
 
   /// Don't print directly if input fits within terminal.
@@ -133,36 +80,56 @@ pub struct Args {
   no_print_if_fits: bool,
 
   /// Show status bar.
-  #[arg(long = "status-bar")]
+  #[arg(long)]
   status_bar: bool,
 
   /// Don't show status bar.
-  #[arg(long = "no-status-bar", conflicts_with = "status_bar")]
+  #[arg(long, conflicts_with = "status_bar")]
   no_status_bar: bool,
 
+  /// Set initial search case sensitivity.
+  #[arg(short = 'c', long, conflicts_with_all = ["case_ignore", "case_match", "case_smart"])]
+  case: Option<SearchCase>,
+
+  /// Alias for `--case ignore`.
+  #[arg(short = 'i', conflicts_with_all = ["case", "case_match", "case_smart"])]
+  case_ignore: bool,
+
+  /// Alias for `--case match`.
+  #[arg(short = 's', conflicts_with_all = ["case", "case_ignore", "case_smart"])]
+  case_match: bool,
+
+  /// Alias for `--case smart`.
+  #[arg(short = 'S', conflicts_with_all = ["case", "case_ignore", "case_match"])]
+  case_smart: bool,
+
+  /// Set initial search mode to regex.
+  #[arg(short = 'e', long, conflicts_with = "literal")]
+  regex: bool,
+
+  /// Set initial search mode to literal.
+  #[arg(short = 'l', long, conflicts_with = "regex")]
+  literal: bool,
+
   /// Read the config from FILE.
-  #[arg(long = "config", value_name = "FILE")]
+  #[arg(long, value_name = "FILE")]
   pub config: Option<PathBuf>,
 
   /// Don't read a config file.
-  #[arg(long = "no-config", conflicts_with = "config")]
+  #[arg(long, conflicts_with = "config")]
   pub no_config: bool,
 
   /// Apply a built-in theme (default: dark).
-  #[arg(long = "theme")]
-  theme: Option<CliTheme>,
+  #[arg(long)]
+  theme: Option<BuiltinTheme>,
 
   /// Generate shell completions.
-  #[arg(long = "completions", value_enum, value_name = "SHELL")]
+  #[arg(long, value_enum, value_name = "SHELL")]
   completions: Option<CompletionShell>,
 
   /// Generate man page.
-  #[arg(long = "manpage")]
+  #[arg(long)]
   manpage: bool,
-
-  /// File to display, or '-' for stdin.
-  #[arg(value_name = "FILE")]
-  file: Option<PathBuf>,
 }
 
 pub struct Cli {
@@ -180,14 +147,11 @@ impl Cli {
       Some(ref p) => Input::Path(p.clone()),
       None => Input::Stdin,
     };
+
     if args.no_wrap {
       options.wrap = WrapMode::None;
     } else if let Some(wrap) = args.wrap {
-      options.wrap = match wrap {
-        CliWrap::Soft => WrapMode::Soft,
-        CliWrap::Hard => WrapMode::Hard,
-        CliWrap::None => WrapMode::None,
-      }
+      options.wrap = wrap;
     }
 
     options.search_settings.mode = if args.regex {
@@ -198,31 +162,21 @@ impl Cli {
       options.search_settings.mode
     };
 
-    options.search_settings.case = if args.case_ignore {
-      SearchCase::Insensitive
-    } else if args.case_match {
-      SearchCase::Sensitive
-    } else if args.case_smart {
-      SearchCase::Smart
-    } else if let Some(case) = args.case {
-      match case {
-        CliCase::Smart => SearchCase::Smart,
-        CliCase::Match => SearchCase::Sensitive,
-        CliCase::Ignore => SearchCase::Insensitive,
-      }
-    } else {
-      options.search_settings.case
-    };
+    if let Some(case) = args
+      .case
+      .or_else(|| args.case_ignore.then_some(SearchCase::Insensitive))
+      .or_else(|| args.case_match.then_some(SearchCase::Sensitive))
+      .or_else(|| args.case_smart.then_some(SearchCase::Smart))
+    {
+      options.search_settings.case = case;
+    }
 
     if let Some(tab_width) = args.tab_width {
       options.tab_width = NonZeroUsize::new(usize::from(tab_width)).unwrap_or(NonZeroUsize::MIN);
     }
 
     if let Some(theme) = args.theme {
-      options.ui.theme = match theme {
-        CliTheme::Dark => BuiltinTheme::Dark.into(),
-        CliTheme::Light => BuiltinTheme::Light.into(),
-      };
+      options.ui.theme = theme.into();
     }
 
     options.initial_follow = args.follow;

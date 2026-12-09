@@ -29,14 +29,16 @@ impl SearchMode {
 }
 
 /// Case-sensitivity for search.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
 pub enum SearchCase {
-  /// Case-insensitive if query has no uppercase characters, case-sensitive otherwise.
+  /// Case-insensitive with no uppercase characters, case-sensitive otherwise.
   #[default]
   Smart,
   /// Always case-insensitive.
+  #[value(name = "ignore")]
   Insensitive,
   /// Always case-sensitive.
+  #[value(name = "match")]
   Sensitive,
 }
 

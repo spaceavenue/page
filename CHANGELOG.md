@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `--theme` to set a built-in theme at runtime.
 - A new key `name` under `[theme]` to specify a builtin theme. Color values can still be provided
   to override the theme.
+- In search prompt: move left / right by word, delete word forward / backward, clear prompt.
+- Updated help screen mentions new keybinds in a "Search Mode Keybinds" section.
 - Windows support, still experimental, still undecided.
 
 ### Fixed

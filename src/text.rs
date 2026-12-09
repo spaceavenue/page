@@ -20,7 +20,7 @@ const DEL: char = '\x7f';
 const CARET_OFFSET: u8 = 0x40;
 
 /// How lines wider than the terminal are displayed.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
 pub enum WrapMode {
   /// Break at word boundaries.
   #[default]
@@ -28,6 +28,7 @@ pub enum WrapMode {
   /// Break at the column limit.
   Hard,
   /// Do not wrap.
+  #[value(name = "off", alias = "none")]
   None,
 }
 
