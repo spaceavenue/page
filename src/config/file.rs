@@ -160,7 +160,13 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
           ],
         )?;
       },
-      "theme.name" => base_theme = Some(str_opt(key, e, &[("light", BuiltinTheme::Light), ("dark", BuiltinTheme::Dark)])?),
+      "theme.name" => {
+        base_theme = Some(str_opt(
+          key,
+          e,
+          &[("light", BuiltinTheme::Light), ("dark", BuiltinTheme::Dark)],
+        )?)
+      },
       _ if let Some(theme) = key.strip_prefix("theme.")
         && let Some(found) = THEME_MAP.iter().find(|(t, _)| *t == theme) =>
       {

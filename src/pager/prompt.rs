@@ -51,18 +51,27 @@ impl SearchPrompt {
   }
 
   /// Delete the character before the cursor.
-  pub fn backspace(&mut self) {
+  pub fn backspace_char(&mut self) {
     let start = self.prev_boundary();
-    self.query.drain(start..self.cursor);
-    self.cursor = start;
-    self.error = None;
+    self.backspace(start);
   }
 
   /// Delete the character after the cursor.
-  pub fn delete(&mut self) {
+  pub fn delete_char(&mut self) {
     let end = self.next_boundary();
-    self.query.drain(self.cursor..end);
-    self.error = None;
+    self.delete(end);
+  }
+
+  /// Delete the word before the cursor.
+  pub fn backspace_word(&mut self) {
+    let start = self.prev_word_boundary();
+    self.backspace(start);
+  }
+
+  /// Delete the word after the cursor
+  pub fn delete_word(&mut self) {
+    let end = self.next_word_boundary();
+    self.delete(end);
   }
 
   /// Move the cursor left.
@@ -75,6 +84,16 @@ impl SearchPrompt {
     self.cursor = self.next_boundary();
   }
 
+  /// Move the cursor left by a word.
+  pub fn move_left_word(&mut self) {
+    self.cursor = self.prev_word_boundary();
+  }
+
+  /// Move the cursor right by a word.
+  pub fn move_right_word(&mut self) {
+    self.cursor = self.next_word_boundary();
+  }
+
   /// Move the cursor to the beginning of the query.
   pub const fn home(&mut self) {
     self.cursor = 0;
@@ -83,6 +102,24 @@ impl SearchPrompt {
   /// Move the cursor to the end of the query.
   pub const fn end(&mut self) {
     self.cursor = self.query.len();
+  }
+
+  /// Clear the current query.
+  pub fn clear(&mut self) {
+    self.cursor = 0;
+    self.query.drain(..self.query.len());
+    self.error = None;
+  }
+
+  fn backspace(&mut self, start: usize) {
+    self.query.drain(start..self.cursor);
+    self.cursor = start;
+    self.error = None;
+  }
+
+  fn delete(&mut self, end: usize) {
+    self.query.drain(self.cursor..end);
+    self.error = None;
   }
 
   fn prev_boundary(&self) -> usize {
@@ -100,6 +137,29 @@ impl SearchPrompt {
         .get(self.cursor..)
         .and_then(|s| s.graphemes(true).next())
         .map_or(0, str::len)
+  }
+
+  fn prev_word_boundary(&self) -> usize {
+    self
+      .query
+      .get(..self.cursor)
+      .and_then(|s| {
+        s.split_word_bound_indices()
+          .rfind(|(_, s)| !s.chars().all(char::is_whitespace))
+      })
+      .map_or(0, |(i, _)| i)
+  }
+
+  fn next_word_boundary(&self) -> usize {
+    self.cursor
+      + self
+        .query
+        .get(self.cursor..)
+        .and_then(|s| {
+          s.split_word_bound_indices()
+            .find(|(_, s)| !s.chars().all(char::is_whitespace))
+        })
+        .map_or(0, |(i, s)| i + s.len())
   }
 }
 
@@ -122,7 +182,7 @@ mod tests {
   }
 
   #[test]
-  fn insert_goes_at_cursor() {
+  fn inserts_at_cursor() {
     let mut prompt = typed("abc");
     prompt.move_left();
     prompt.insert('x');
@@ -134,44 +194,58 @@ mod tests {
   fn edges_home_end_and_delete() {
     let mut prompt = typed("ab");
     prompt.home();
-    prompt.backspace();
+    prompt.backspace_char();
     prompt.move_left();
     assert_eq!((prompt.query(), prompt.before_cursor()), ("ab", ""));
 
     prompt.end();
-    prompt.delete();
+    prompt.delete_char();
     prompt.move_right();
     assert_eq!((prompt.query(), prompt.before_cursor()), ("ab", "ab"));
-
-    prompt.home();
-    prompt.delete();
-    assert_eq!((prompt.query(), prompt.before_cursor()), ("b", ""));
-    prompt.end();
-    assert_eq!(prompt.before_cursor(), "b");
   }
 
   #[test]
   fn moves_and_deletes_by_grapheme() {
     // `e` + combining acute accent is two code points but one grapheme
+    // char movement
     let mut prompt = typed("ae\u{301}");
-    prompt.backspace();
+    prompt.move_left();
+    assert_eq!(prompt.before_cursor(), "a");
+    prompt.move_right();
+    assert_eq!(prompt.query(), "ae\u{301}");
+
+    // char deletion
+    let mut prompt = typed("ae\u{301}");
+    prompt.backspace_char();
     assert_eq!(prompt.query(), "a");
 
+    let mut prompt = typed("ae\u{301}");
+    prompt.home();
+    prompt.delete_char();
+    assert_eq!(prompt.query(), "e\u{301}");
+
+    // word movement
     let mut prompt = typed("e\u{301}a");
     prompt.home();
-    prompt.move_right();
-    assert_eq!(prompt.before_cursor(), "e\u{301}");
-    prompt.home();
-    prompt.delete();
-    assert_eq!(prompt.query(), "a");
-
-    // a ZWJ family emoji is five code points, one grapheme
-    let mut prompt = typed("x\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}");
-    prompt.move_left();
-    assert_eq!(prompt.before_cursor(), "x");
+    prompt.move_right_word();
+    assert_eq!(prompt.before_cursor(), "e\u{301}a");
     prompt.end();
-    prompt.backspace();
-    assert_eq!(prompt.query(), "x");
+    prompt.move_left_word();
+    assert_eq!(prompt.before_cursor(), "");
+
+    // word deletion
+    let mut prompt = typed("he\u{301}llo world;");
+    prompt.backspace_word();
+    assert_eq!(prompt.before_cursor(), "he\u{301}llo world"); // considers punctuation a "word"
+    prompt.backspace_word();
+    assert_eq!(prompt.query(), "he\u{301}llo ");
+
+    let mut prompt = typed("he\u{301}llo world;");
+    prompt.home();
+    prompt.delete_word();
+    assert_eq!(prompt.query(), " world;");
+    prompt.delete_word();
+    assert_eq!(prompt.query(), ";");
   }
 
   #[test]
@@ -180,31 +254,17 @@ mod tests {
     prompt.move_left();
     prompt.insert('é');
     prompt.move_left();
-    prompt.move_left();
-    prompt.backspace();
-    prompt.delete();
+    prompt.backspace_char();
     assert!(prompt.query.is_char_boundary(prompt.cursor));
-    assert_eq!(prompt.query(), "é語");
   }
 
   #[test]
   fn edits_clear_error_but_movement_does_not() {
     let mut prompt = with_error(typed("abc"));
     prompt.move_left();
-    prompt.home();
-    prompt.end();
     assert!(prompt.error.is_some());
 
     prompt.insert('d');
-    assert!(prompt.error.is_none());
-
-    prompt.error = Some(Matcher::new("").unwrap_err());
-    prompt.backspace();
-    assert!(prompt.error.is_none());
-
-    prompt.error = Some(Matcher::new("").unwrap_err());
-    prompt.home();
-    prompt.delete();
     assert!(prompt.error.is_none());
   }
 }

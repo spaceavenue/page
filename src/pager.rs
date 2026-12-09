@@ -29,23 +29,41 @@ const STREAM_POLL_INTERVAL: Duration = Duration::from_millis(16);
 const MAX_EVENTS_PER_FRAME: i32 = 64;
 
 const HELP: &str = r"page-rs
+  
+  Normal Mode Keybinds
 
   j / Down / Enter       line down
   k / Up                 line up
   Space / PgDn / C-f     page down
   PgUp / C-b             page up
-  C-d / C-u              half page down/up
+  C-d / C-u              half page down / up
   g / Home               go to top
   G / End                go to bottom
   Left / Right           scroll horizontally (no wrap mode)
   0                      reset horizontal scroll
   /                      start searching
-  C-c / Esc              stop searching (in search mode)
   M-r                    toggle between regex and literal modes
   M-c                    cycle between smart -> match -> ignore case
   M-s                    toggle status bar
   h / ?                  this help
   q / Esc / C-c          quit
+
+  Search Mode Keybinds
+
+  C-c / Esc                          stop searching
+  Enter                              execute search
+  Left / Right                       move cursor left / right
+  Ctrl + Left / Ctrl + Right         move cursor left / right one word
+  Backspace / Delete                 delete character left / right
+  Ctrl + Backspace / Ctrl + Delete   delete word left / right
+  Home                               move cursor to beginning of query
+  End                                move cursor to end of query
+  Ctrl + L                           clear query
+
+  Help Screen Keybinds
+
+  q / Esc / C-c     quit
+  Any key           Normal Mode
 ";
 
 #[derive(PartialEq, Eq)]
@@ -240,12 +258,17 @@ impl Pager {
     match key_event.code {
       Esc => self.mode = Mode::Normal,
       Char('c') if alt && !ctrl => prompt.toggle_case(),
-      Char('c') if ctrl => self.mode = Mode::Normal,
       Char('r') if alt && !ctrl => prompt.toggle_mode(),
+      Char('c') if ctrl => self.mode = Mode::Normal,
+      Char('l') if ctrl => prompt.clear(),
       Char(ch) if !ctrl => prompt.insert(ch),
-      Backspace => prompt.backspace(),
-      Delete => prompt.delete(),
+      Backspace if ctrl => prompt.backspace_word(),
+      Backspace => prompt.backspace_char(),
+      Delete if ctrl => prompt.delete_word(),
+      Delete => prompt.delete_char(),
+      Left if ctrl => prompt.move_left_word(),
       Left => prompt.move_left(),
+      Right if ctrl => prompt.move_right_word(),
       Right => prompt.move_right(),
       Home => prompt.home(),
       End => prompt.end(),
