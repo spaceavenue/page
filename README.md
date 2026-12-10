@@ -195,16 +195,20 @@ Some limitations:
 - Long options must be written in full. Abbreviations are not recognized.
 - Command-line flags take precedence over `$LESS`.
 
+### Windows Compatibility
+
+`page` compiles and runs on Windows, but I don't have consistent access to a Windows box. This makes it difficult to test new changes, and so Windows support will remain experimental for now (though I'll try to limit platform specific code). If someone on Windows wants to test / develop for it they're welcome to do so :)
+
 ## Architecture
 
-- **`buffer`**: Owns data sources (memory-mapped files >= 64 KiB, heap buffer for small files, streaming background reader for `stdin`). Manages lazy newline index vectors.
+- **`buffer`**: Data sources: lazily chunked buffer for files (<64KiB read entirely), streaming background reader for `stdin`. Manages lazy newline index vectors.
 - **`text`**: Applies tab expansion, Unicode display widths, lazy row iteration, wrapping and styling to create a `ParsedLine`.
   - `text::reader`: Zero-copy cursor over `&str`.
   - `text::ansi`: ECMA-48 SGR parameter parser emitting color and attribute changes.
   - `text::wrap`: Line wrapping implementation.
 - **`scroll`**: Decoupled scroll state (`Anchor { line, row }`). Handles multi-row visual scrolling and boundary clamping.
 - **`ui`**: Terminal alternate screen setup, viewport/layout math, theme colors and the status bar template.
-- **`config`**: CLI parsing, pager options, action keymap, `$LESS` compatibility.
+- **`config`**: CLI parsing, pager options, action keymap, `$LESS` compatibility, config file parsing.
 - **`pager`**: Main terminal UI event loop driven by `crossterm`.
 
 ## License

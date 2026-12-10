@@ -23,12 +23,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Updated help screen mentions new keybinds in a "Search Mode Keybinds" section.
 - Windows support, still experimental, still undecided.
 
+## [0.6.2] - 2026-12-08
+
 ### Fixed
-- A bug causing compile times to blow up due to a mis-optimization by LLVM.
 - A bug causing both "key pressed" and "key release" keyboard events to be registered was fixed.
   This occured on the Windows terminal, not sure if it affects any other.
 - A bug causing resizing while in the search prompt to corrupt the output until search prompt
   was exited.
+
+## [0.6.1] - 2026-12-08
+
+### Fixed
+- A bug causing compile times to blow up due to a mis-optimization by LLVM.
 
 ## [0.6.0] - 2026-12-08
 
@@ -110,7 +116,9 @@ Initial unreleased development.
   status bar.
 - Command-line parsing with clap and a guard to restore terminal on exit/panic.
 
-[0.7.0]: https://github.com/spaceavenue/page/compare/v0.6.0...HEAD
+[0.7.0]: https://github.com/spaceavenue/page/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/spaceavenue/page/compare/v0.6.1...v0.6.2
+[0.6.1]: https://github.com/spaceavenue/page/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/spaceavenue/page/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/spaceavenue/page/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/spaceavenue/page/releases/tag/v0.4.0
