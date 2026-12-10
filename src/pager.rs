@@ -238,6 +238,9 @@ impl Pager {
   }
 
   fn handle_help_key(&mut self, key_event: KeyEvent) {
+    if !key_event.is_press() {
+      return;
+    }
     if action_for_key(key_event) == Some(Action::Quit) {
       self.running = false;
     } else {

@@ -4,11 +4,12 @@ A simple, modern terminal pager written in Rust.
 
 ## Features
 
-- Full ANSI SGR styling. Supporting bold, dim, italic, underline, reverse, 16 standard colors, 256-color palette, and 24-bit RGB truecolor. Styling is tracked across wrapped screen rows.
-- Full Unicode support with proper column width calculation, including CJK characters and emoji. Supports soft (breaking on whitespace boundaries) and hard wrapping, as well as configurable tab stops.
-- "No-wrap" mode to disable wrapping with support for horizontal scrolling.
-- Line numbers in the gutter and a help screen to show keymap.
-- Regex and Substring (default) searching with Smart (default), Sensitive and Insensitive case, and search highlighting.
+- Instantly open large files.
+- Full ANSI SGR styling supporting bold, dim, italic, underline, reverse, 16 standard colors, 256-color palette, and 24-bit RGB truecolor. Styling is tracked across wrapped screen rows.
+- Full Unicode support (CJK, emojis all work). Supports soft (breaks on whitespace) and hard wrapping, and a "no wrap" mode to disable it, with support for horizontal scrolling.
+- Configurable tab stops, line numbers in the gutter and a help screen to show keymap.
+- Regex and Substring searching with Smart, Sensitive and Insensitive case, and search highlighting.
+- Config file and theming support.
 
 ## Installation
 
@@ -21,9 +22,9 @@ Grab a binary from [Releases](https://github.com/spaceavenue/page/releases) and 
 > [!NOTE]
 > Requires [Rust](https://www.rust-lang.org/tools/install) (v1.100.x or up).
 
-Install directly into `$CARGO_BIN/bin` (`~/.cargo/bin` by default).
+Install directly into `$CARGO_HOME/bin` (`~/.cargo/bin` by default).
 
-From `crates.io`:
+From [crates.io](https://crates.io/crates/page):
 
 ```bash
 cargo install page
@@ -49,12 +50,6 @@ cargo build --release
 target/release/page --help
 ```
 
-### Testing
-
-```bash
-cargo test
-```
-
 ## Usage
 
 ```bash
@@ -67,10 +62,10 @@ dmesg -w | page
 # Explicit stdin indicator
 cat access.log | page -
 
-# Follow growing streaming input (like tail -f)
+# Follow growing streaming input
 journalctl -f | page -f
 
-# Wrap strictly at terminal width (hard wrap)
+# Wrap at terminal width
 page --wrap hard long_lines.txt
 
 # Show line numbers
@@ -88,49 +83,67 @@ page --tab-width 4 source_code.rs
 
 ### Command-Line Options
 
-| Short | Long                 | Description                                                        | Default |
-|-------|----------------------|--------------------------------------------------------------------|---------|
-| `-f`  | `--follow`           | Follow mode (scroll as new input arrives on stdin)                 | `false` |
-| `-w`  | `--wrap <MODE>`      | Line wrap strategy: `soft` (word boundary), `hard`, or `off`       | `soft`  |
-| `-W`  | `--no-wrap`          | Alias for `--wrap off`                                             | `false` |
-|       | `--no-ansi`          | Disable ANSI/SGR escape codes parsing                              | `false` |
-| `-N`  | `--line-numbers`     | Show line numbers in gutter                                        | `false` |
-|       | `--no-line-numbers`  | Don't show line numbers in gutter                                  | `true`  |
-| `-F`  | `--print-if-fits`    | Print directly to terminal if input fits                           | `false` |
-|       | `--no-print-if-fits` | Don't print directly to terminal if input fits                     | `true`  |
-| `-t`  | `--tab-width <N>`    | Number of columns between tab stops (1–256)                        | `8`     |
-| `-c`  | `--case <CASE>`      | Case sensitivity of the search: `smart`, `match`, `ignore`         | `smart` |
-| `-s`  | `--case match`       | Alias for `--case match`                                           | -       |
-| `-i`  | `--case ignore`      | Alias for `--case ignore`                                          | -       |
-| `-S`  | `--case smart`       | Alias for `--case smart`                                           | -       |
-| `-e`  | `--regex`            | Set initial search mode to regex                                   | `false` |
-| `-l`  | `--literal`          | Set initial search mode to literal                                 | `true`  |
-|       | `--completions`      | Generate shell completions                                         | -       |
-|       | `--manpage`          | Generate `man` page                                                | -       |
-|       | `--config`           | Path to config file                                                | -       |
-|       | `--theme`            | Set a builtin theme                                                | `dark`  |
-|       | `--no-config`        | Don't read from config file                                        | -       |
-|       | `--status-bar`       | Render status bar                                                  | -       |
-|       | `--no-status-bar`    | Don't render status bar                                            | -       |
-| `-h`  | `--help`             | Print help                                                         | -       |
+| Short | Long                 | Description                                                | Default |
+|-------|----------------------|------------------------------------------------------------|---------|
+| `-f`  | `--follow`           | Follow mode (scroll as new input arrives on stdin)         | `false` |
+| `-w`  | `--wrap <MODE>`      | Line wrap strategy: `soft`, `hard`, or `off`               | `soft`  |
+| `-W`  | `--no-wrap`          | Alias for `--wrap off`                                     | `false` |
+|       | `--no-ansi`          | Disable ANSI escape codes parsing                          | `false` |
+| `-N`  | `--line-numbers`     | Show line numbers in gutter                                | `false` |
+|       | `--no-line-numbers`  | Don't show line numbers in gutter                          | `true`  |
+| `-F`  | `--print-if-fits`    | Print directly to terminal if input fits                   | `false` |
+|       | `--no-print-if-fits` | Don't print directly to terminal if input fits             | `true`  |
+| `-t`  | `--tab-width <N>`    | Number of columns between tab stops (1–256)                | `8`     |
+|       | `--status-bar`       | Render status bar                                          | -       |
+|       | `--no-status-bar`    | Don't render status bar                                    | -       |
+| `-c`  | `--case <CASE>`      | Case sensitivity of the search: `smart`, `match`, `ignore` | `smart` |
+| `-s`  | `--case match`       | Alias for `--case match`                                   | -       |
+| `-i`  | `--case ignore`      | Alias for `--case ignore`                                  | -       |
+| `-S`  | `--case smart`       | Alias for `--case smart`                                   | -       |
+| `-e`  | `--regex`            | Set initial search mode to regex                           | `false` |
+| `-l`  | `--literal`          | Set initial search mode to literal                         | `true`  |
+|       | `--config`           | Path to config file                                        | -       |
+|       | `--no-config`        | Don't read from config file                                | -       |
+|       | `--theme`            | Set a builtin theme: `dark`, `light`                       | `dark`  |
+|       | `--completions`      | Generate shell completions                                 | -       |
+|       | `--manpage`          | Generate `man` page                                        | -       |
+| `-h`  | `--help`             | Print help                                                 | -       |
 
 ### Keybinds
 
-| Key                             | Action                        |
-|---------------------------------|-------------------------------|
-| `j` / `Down` / `Enter`          | Scroll down one row           |
-| `k` / `Up`                      | Scroll up one row             |
-| `Ctrl-D`                        | Scroll down half a page       |
-| `Ctrl-U`                        | Scroll up half a page         |
-| `Space` / `PageDown` / `Ctrl-F` | Scroll down one page          |
-| `PageUp` / `Ctrl-B`             | Scroll up one page            |
-| `g` / `Home`                    | Jump to beginning of document |
-| `G` / `End`                     | Jump to end of document       |
-| `Left` / `Right`                | Scroll left/right (no-wrap)   |
-| `0`                             | Reset horizontal scroll       |
-| `/`                             | Start search                  |
-| `h` / `?`                       | Show the keymap               |
-| `q` / `Esc` / `Ctrl-C`          | Exit the pager                |
+#### Normal Mode Keybinds
+
+| key                      | action
+|--------------------------|---------------------------------------------|
+| `j` / `Down` / `Enter`   | line down                                   |
+| `k` / `Up`               | line up                                     |
+| `Space` / `PgDn` / `C-f` | page down                                   |
+| `PgUp` / `C-b`           | page up                                     |
+| `C-d` / `C-u`            | half page down / up                         |
+| `g` / `Home`             | go to top                                   |
+| `G` / `End`              | go to bottom                                |
+| `Left` / `Right`         | scroll horizontally (no wrap mode)          |
+| `0`                      | reset horizontal scroll                     |
+| `/`                      | start searching                             |
+| `M-r`                    | toggle between regex and literal modes      |
+| `M-c`                    | cycle between smart -> match -> ignore case |
+| `M-s`                    | toggle status bar                           |
+| `h` / `?`                | help screen                                 |
+| `q` / `Esc` / `C-c`      | quit                                        |
+
+ #### Search Mode Keybinds
+
+| key                                  | action                            |
+|--------------------------------------|-----------------------------------|
+| `C-c` / `Esc`                        | stop searching                    |
+| `Enter`                              | execute search                    |
+| `Left` / `Right`                     | move cursor left / right          |
+| `C-Left` / `C-Right`                 | move cursor left / right one word |
+| `Backspace` / `Delete`               | delete character left / right     |
+| `C-Backspace` / `C-Delete`           | delete word left / right          |
+| `Home`                               | move cursor to beginning of query |
+| `End`                                | move cursor to end of query       |
+| `C-l`                                | clear query                       |
 
 ### Config File
 
@@ -142,36 +155,16 @@ To specify your own config file path, use `--config`, or disable reading config 
 Note that if an explicitly provided path doesnt exist, it will return an error.
 
 The format is a subset of TOML. The following is not allowed, and will result in an error:
-- Keys with special chars other than `-` and `_`. This includes whitespace, so `"some key"` doesnt work.
-- Multi-line strings/literals.
+- Keys with special chars other than `-` and `_`. This includes whitespace, so `"some key"` doesn't work.
+- Multi-line strings/literals/arrays.
 - Floating point values.
 - Strings with escaped values other than: `\\, \", \n, \r, \t`.
-- Inline tables (likes `these = { some = "hey guys", final = "jarona" }`).
+- Inline tables (like `these = { some = "hey guys", final = "jarona" }`).
+- Nested tables like (`[sorryto.keepyouwaiting]`).
 - Table arrays like `[[allaccordingtoplant]]`
 
-Accepted keys (with their default values) are:
-```
-# soft, hard, off
-wrap = "soft"
-# true/false
-line-numbers = false
-# true/false
-ansi = true
-# integer, 1 to 256
-tab-width = 8
-# true/false
-print-if-fits = false
-# true/false
-status-bar = true
-# string of tokens
-status-template = "{filename} {lines}{plus} lines {percent}% {state} {notice}"
-# search options
-[search]
-# match/ignore/smart
-case = "smart"
-# literal/regex
-mode = "literal"
-```
+See [default config](./docs/config.toml) for accepted keys with their default values.
+> Note that as new options are added, this file may lag behind because I'm forgetful. Sorgy.
 
 The order of precedence for options is: defaults -> config file -> `$LESS` -> CLI options.
 
@@ -186,6 +179,7 @@ Only supported CLI actions are handled, rest are ignored silently. More may be a
 | In `$LESS` | Long form              | Effect in `page`                                   |
 |------------|------------------------|----------------------------------------------------|
 | `F`        | `--quit-if-one-screen` | Print and exit if the input fits                   |
+| `R`        | `--RAW-CONTROL-CHARS`  | Ignored, we already process ANSI                   |
 | `N`        | `--LINE-NUMBERS`       | Show line numbers                                  |
 | `S`        | `--chop-long-lines`    | Do not wrap long lines                             |
 | `i`        | `--ignore-case`        | Smart-case search                                  |

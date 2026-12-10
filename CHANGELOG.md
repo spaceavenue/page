@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   "light" and "dark" variants respect the configured terminal colors. "dark" is the same theme as
   before, and is the default.
 - `--theme` to set a built-in theme at runtime.
+- [default config](docs/config.toml) listing all the current keys and their defaults, except for 
+  the theme (which is dependent on the configured terminal colors).
 - A new key `name` under `[theme]` to specify a builtin theme. Color values can still be provided
   to override the theme.
 - In search prompt: move left / right by word, delete word forward / backward, clear prompt.
@@ -19,8 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Windows support, still experimental, still undecided.
 
 ### Fixed
+- A bug causing compile times to blow up due to a mis-optimization by LLVM.
 - A bug causing both "key pressed" and "key release" keyboard events to be registered was fixed.
   This occured on the Windows terminal, not sure if it affects any other.
+- A bug causing resizing while in the search prompt to corrupt the output until search prompt
+  was exited.
 
 ## [0.6.0] - 2026-12-08
 

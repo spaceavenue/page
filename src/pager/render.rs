@@ -27,13 +27,12 @@ impl Pager {
   /// Returns an error if output fails or a coordinate cannot be represented as a `u16`.
   pub fn render(&mut self, out: &mut impl io::Write) -> anyhow::Result<()> {
     match &self.mode {
-      Mode::Normal => self.render_normal(out),
+      Mode::Normal | Mode::Search(_) => self.render_normal(out),
       Mode::Help => self.render_help(out),
-      Mode::Search(_) => self.render_search(out),
     }
   }
 
-  #[allow(clippy::similar_names)] // whatever
+  #[allow(clippy::similar_names)] // gutter_fg, gutter_bg, whatever
   fn render_normal(&mut self, out: &mut impl io::Write) -> anyhow::Result<()> {
     hide_cursor(out)?;
     self
@@ -120,9 +119,15 @@ impl Pager {
         ResetColor
       )?;
     }
-    if self.viewport.status_bar() || self.notice.as_ref().is_some_and(|n| n.top == self.top) {
-      self.render_status(out)?;
+
+    if matches!(&self.mode, Mode::Search(_)) {
+      return self.render_search(out);
     }
+
+    if self.viewport.status_bar() || self.notice.as_ref().is_some_and(|n| n.top == self.top) {
+      return self.render_status(out);
+    }
+
     Ok(())
   }
 
@@ -190,7 +195,7 @@ impl Pager {
       out,
       footer_row,
       self.viewport.width(),
-      &BarContent::Fmt(format_args!("[{mode}|{case}] {SEP} {query} {error}")),
+      &BarContent::Fmt(format_args!("[{mode}|{case}] {SEP} {query}  {error}")),
       &mut self.status_buf,
     )?;
     show_cursor(out, col, footer_row)?;

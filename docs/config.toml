@@ -1,0 +1,34 @@
+# All true/false values indicate a boolean. Keys with the values listed are all strings.
+
+wrap = "soft"  # soft, hard, off
+line-numbers = false
+ansi = true
+tab-width = 8  # 1 to 256
+print-if-fits = false
+status-bar = true
+# String of tokens. This lists all available ones.
+status-format = "{filename} {lines}{plus} lines {percent}% {state} {notice}"
+
+# Search options.
+[search]
+case = "smart" # match/ignore/smart
+mode = "literal" # literal/regex
+
+# Theme options. Individual colors are not the defaults, but do make for a nice dark monochrome theme :).
+[theme]
+name = "dark" # light / dark. optional, colors override values if set.
+
+fg = "#ffffff"   # general foreground
+bg = "#000000"   # general background
+
+status-fg = "#ffffff"  # status bar text
+status-bg = "#000000"  # status bar background
+
+gutter-fg = "#ffffff"  # gutter text (used by line numbers)
+gutter-bg = "#000000"  # gutter background
+filler    = "#ffffff"  # color used by the filler `~` after content
+
+match-fg         = "#ffffff"  # search highlight text
+match-bg         = "#000000"  # search highlight background
+current-match-fg = "#000000"  # current search highlight text
+current-match-bg = "#ffffff"  # current search highlight background
