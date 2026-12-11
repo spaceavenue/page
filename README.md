@@ -2,17 +2,34 @@
 
 A simple, modern terminal pager written in Rust.
 
+<p align="center">
+  <img src="./docs/ffmpeg_manpage.png" alt="page displaying ffmpeg's manpage, processed via batman, with a custom theme" /><br>
+  page displaying ffmpeg's manpage, with a custom theme
+</p>
+
+## Table of Contents
+- [Features](#features)
+- [Build and Install](#build-and-install)
+- [Usage](#usage)
+- [CLI Options](#command-line-options)
+- [Keybinds](#keybinds)
+  - [Normal Mode](#normal-mode-keybinds)
+  - [Search Mode](#search-mode-keybinds)
+- [Config File](#config-file)
+- [`$LESS` Compatibility](#less-compatibility)
+- [Windows Compatibility](#windows-compatibility)
+- [License](#license)
+
 ## Features
 
-- Instantly open large files.
-- Unicode and ANSI SGR styling support. Bold, dim, italic, underline, reverse, 16 standard colors, 256-color palette, and 24-bit RGB truecolor all work. Styling is tracked across wrapped screen rows.
-- Supports soft (breaks on whitespace) and hard wrapping, and a "no wrap" mode to disable it, with support for horizontal scrolling.
-- Configurable tab stops, line numbers in the gutter and a help screen to show keymap.
-- Regex and Substring searching with Smart, Sensitive and Insensitive case, and search highlighting.
-- Follow mode for both stdin and files, with replacement and truncation handling.
+- Instantly open large files. Data gets chunked in when needed and newlines get indexed lazily.
+- Regex / Literal search, with variable case sensitivity and search highlighting.
+- ANSI Color (16, 256, truecolor) support, Unicode-aware wrapping (soft, hard, or off with horizontal scroll).
+- Parses `$LESS` so `PAGER=page` (mostly) Just Works™.
+- Follow mode for both stdin and files (like `tail -f`), including truncation and rotation handling.
 - Config file and theming support.
 
-## Installation
+## Build and Install
 
 ### Pre-built
 
@@ -37,17 +54,14 @@ From the `main` branch:
 cargo install --git 'https://github.com/spaceavenue/page.git' page
 ```
 
-### Building
+Build from the cloned repo:
 
 ```bash
-# Clone the repository
 git clone https://github.com/spaceavenue/page.git
 cd page
 
-# Build a release binary
 cargo build --release
 
-# Binary is accessible at ./target/release/page
 target/release/page --help
 ```
 
@@ -55,68 +69,61 @@ target/release/page --help
 
 ```bash
 # View a file
-page path/to/large_file.log
+page /var/log/pacman.log
 
 # Stream from standard input
 dmesg -w | page
 
-# Follow growing streaming input
-journalctl -f | page -f
+# Hard wrapping
+page --wrap hard awawa.conf
 
-# Follow growing file (like tail -f)
-page -f /var/log/pacman.log
+# Print to stdout if file fits
+page --print-if-fits shoulda_used_cat.lol
 
-# Wrap at terminal width
-page --wrap hard long_lines.txt
+# Line numbers
+page -N my_cool_file_with_lines.txt
 
-# Show line numbers
-page -N source_code.rs
-
-# Chop long lines and scroll horizontally
-page -W long_lines.txt
-
-# Disable ANSI escape processing
-page --no-ansi styled_output.txt
-
-# Custom tab width
-page --tab-width 4 source_code.rs
+# Follow a file as it grows
+page -f ~/.cache/helix/helix.log
 ```
 
 ### Command-Line Options
+<details><summary> Click to expand </summary>
 
 | Short | Long                     | Description                                           |
 |-------|--------------------------|-------------------------------------------------------|
 | `-f`  | `--follow`               | Follow mode (scroll on new input on stdin / file)     |
-|       | `--follow-resume <bool>` | Resume follow when scrolling to end: `true` / `false` |
-|       | `--follow-pause`         | Alias for `--follow-resume false`                     |
+| -     | `--follow-resume <bool>` | Resume follow when scrolling to end: `true` / `false` |
+| -     | `--follow-pause`         | Alias for `--follow-resume false`                     |
 | `-w`  | `--wrap <MODE>`          | Line wrap strategy: `soft`, `hard`, or `off`          |
 | `-W`  | `--no-wrap`              | Alias for `--wrap off`                                |
-|       | `--no-ansi`              | Disable ANSI escape codes parsing                     |
-| `-N`  | `--line-numbers`         | Show line numbers in gutter                           |
-|       | `--no-line-numbers`      | Don't show line numbers in gutter                     |
+| -     | `--no-ansi`              | Disable ANSI escape codes parsing                     |
+| `-N`  | `--line-numbers`         | Line numbers in gutter                                |
 | `-F`  | `--print-if-fits`        | Print directly to terminal if input fits              |
-|       | `--no-print-if-fits`     | Don't print directly to terminal if input fits        |
 | `-t`  | `--tab-width <N>`        | Number of columns between tab stops (1–256)           |
-|       | `--status-bar`           | Render status bar                                     |
-|       | `--no-status-bar`        | Don't render status bar                               |
+| -     | `--status-bar`           | Render status bar                                     |
 | `-c`  | `--case <CASE>`          | Search case sensitivity: `smart`, `match`, `ignore`   |
-| `-s`  | `--case match`           | Alias for `--case match`                              |
-| `-i`  | `--case ignore`          | Alias for `--case ignore`                             |
-| `-S`  | `--case smart`           | Alias for `--case smart`                              |
+| `-s`  | -                        | Alias for `--case match`                              |
+| `-i`  | -                        | Alias for `--case ignore`                             |
+| `-S`  | -                        | Alias for `--case smart`                              |
 | `-e`  | `--regex`                | Set initial search mode to regex                      |
 | `-l`  | `--literal`              | Set initial search mode to literal                    |
-|       | `--config`               | Path to config file                                   |
-|       | `--no-config`            | Don't read from config file                           |
-|       | `--theme`                | Set a builtin theme: `dark`, `light`                  |
-|       | `--completions`          | Generate shell completions                            |
-|       | `--manpage`              | Generate `man` page                                   |
+| -     | `--config`               | Path to config file                                   |
+| -     | `--theme`                | Set a builtin theme: `dark`, `light`                  |
+| -     | `--completions`          | Generate shell completions                            |
+| -     | `--manpage`              | Generate `man` page                                   |
 | `-h`  | `--help`                 | Print help                                            |
+
+Certain options are *negatable* to allow overriding `$LESS` / config file. See `page --help` for more info.
+
+</details>
 
 ### Keybinds
 
 #### Normal Mode Keybinds
+<details><summary> Click to expand </summary>
 
-| Key                         | Action
+| Key                         | Action                                      |
 |-----------------------------|---------------------------------------------|
 | `j` / `Down` / `Enter`      | line down                                   |
 | `k` / `Up`                  | line up                                     |
@@ -136,7 +143,10 @@ page --tab-width 4 source_code.rs
 | `h` / `?`                   | help screen                                 |
 | `q` / `Esc` / `Ctrl-c`      | quit                                        |
 
- #### Search Mode Keybinds
+</details>
+
+#### Search Mode Keybinds
+<details><summary> Click to expand </summary>
 
 | Key                              | Action                            |
 |----------------------------------|-----------------------------------|
@@ -149,6 +159,8 @@ page --tab-width 4 source_code.rs
 | `Home`                           | move cursor to beginning of query |
 | `End`                            | move cursor to end of query       |
 | `Ctrl-l`                         | clear query                       |
+
+</details>
 
 ### Config File
 
@@ -201,18 +213,6 @@ Some limitations:
 ### Windows Compatibility
 
 `page` compiles and runs on Windows, but I don't have consistent access to a Windows box. This makes it difficult to test new changes, and so Windows support will remain experimental for now (though I'll try to limit platform specific code). If someone on Windows wants to test / develop for it they're welcome to do so :)
-
-## Architecture
-
-- **`buffer`**: Data sources: lazily chunked buffer for files (<64KiB read entirely), streaming background reader for `stdin`. Manages lazy newline index vectors.
-- **`text`**: Applies tab expansion, Unicode display widths, lazy row iteration, wrapping and styling to create a `ParsedLine`.
-  - `text::reader`: Zero-copy cursor over `&str`.
-  - `text::ansi`: ECMA-48 SGR parameter parser emitting color and attribute changes.
-  - `text::wrap`: Line wrapping implementation.
-- **`scroll`**: Decoupled scroll state (`Anchor { line, row }`). Handles multi-row visual scrolling and boundary clamping.
-- **`ui`**: Terminal alternate screen setup, viewport/layout math, theme colors and the status bar template.
-- **`config`**: CLI parsing, pager options, action keymap, `$LESS` compatibility, config file parsing.
-- **`pager`**: Main terminal UI event loop driven by `crossterm`.
 
 ## License
 

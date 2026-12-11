@@ -60,9 +60,9 @@ impl From<BuiltinTheme> for Theme {
         gutter_bg: Color::Reset,
         filler: Color::Blue,
         match_fg: Color::White,
-        match_bg: Color::DarkGreen,
+        match_bg: Color::DarkBlue,
         cur_match_fg: Color::Black,
-        cur_match_bg: Color::Green,
+        cur_match_bg: Color::DarkGreen,
       },
       BuiltinTheme::Light => Self {
         fg: Color::Reset,
