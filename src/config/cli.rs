@@ -39,8 +39,19 @@ pub struct Args {
   file: Option<PathBuf>,
 
   /// Follow stdin or FILE as new data arrives.
+  ///
+  /// By default, this resumes following when scrolling to the end of the buffer. Set
+  /// `--follow-resume false` or `--follow-pause` to change this.
   #[arg(short = 'f', long)]
   follow: bool,
+
+  /// Set whether scrolling to bottom should resume following (default: true).
+  #[arg(long)]
+  follow_resume: Option<bool>,
+
+  /// Alias for `--follow-resume false`.
+  #[arg(long)]
+  follow_pause: bool,
 
   /// Set line wrapping mode.
   #[arg(short = 'w', long)]
@@ -180,6 +191,12 @@ impl Cli {
     }
 
     options.initial_follow = args.follow;
+
+    if let Some(follow_resume) = args.follow_resume {
+      options.follow_resume = follow_resume;
+    } else if args.follow_pause {
+      options.follow_resume = false;
+    }
 
     if args.no_ansi {
       options.ansi = false;

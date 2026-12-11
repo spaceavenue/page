@@ -5,7 +5,8 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::text::reader::Reader;
 
-const DEFAULT_TEMPLATE: &str = "{filename} {lines}{plus} lines {percent}% {state} {notice}";
+const DEFAULT_TEMPLATE: &str =
+  "{filename} {lines}{plus} lines {percent}% {follow} {state} {notice}";
 
 /// Values available to the status-bar template.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -14,6 +15,7 @@ pub struct StatusContext<'a> {
   pub lines: usize,
   pub percent: usize,
   pub reading: bool,
+  pub follow: &'a str,
   pub notice: &'a str,
 }
 
@@ -24,6 +26,7 @@ impl<'a> StatusContext<'a> {
     lines: usize,
     percent: usize,
     reading: bool,
+    follow: &'a str,
     notice: &'a str,
   ) -> Self {
     Self {
@@ -31,6 +34,7 @@ impl<'a> StatusContext<'a> {
       lines,
       percent,
       reading,
+      follow,
       notice,
     }
   }
@@ -79,6 +83,7 @@ define_tokens! {
     Plus => "plus" => if ctx.reading {"+"} else {""},
     Percent => "percent" =>  ctx.percent,
     State => "state" => if ctx.reading {"[reading...]"} else {""},
+    Follow => "follow" => ctx.follow,
     Notice => "notice" => ctx.notice,
   }
 }

@@ -161,8 +161,9 @@ impl Pager {
       .as_ref()
       .filter(|n| n.top == self.top)
       .map_or("", |n| n.message());
+    let follow = self.follow.label();
 
-    let context = StatusContext::new(title, lines, percent, reading, notice);
+    let context = StatusContext::new(title, lines, percent, reading, follow, notice);
     let status_row = u16::try_from(self.viewport.last_row())?;
     self.opts.ui.render_bar(
       out,

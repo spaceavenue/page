@@ -16,7 +16,7 @@ use crate::buffer::Buffer;
 use crate::config::Options;
 use crate::config::action::{Action, action_for_key};
 use crate::pager::mode::Mode;
-use crate::pager::notice::Notice;
+use crate::pager::notice::{Notice, NoticeKind};
 use crate::pager::prompt::SearchPrompt;
 pub use crate::pager::render::render_gutter;
 use crate::pager::search::SearchState;
@@ -42,6 +42,7 @@ const HELP: &str = r"page-rs
   Left / Right           scroll horizontally (no wrap mode)
   0                      reset horizontal scroll
   F                      toggle follow mode
+  M-f                    toggle follow resume
   /                      start searching
   M-r                    toggle between regex and literal modes
   M-c                    cycle between smart -> match -> ignore case
@@ -67,6 +68,7 @@ const HELP: &str = r"page-rs
   Any key           Normal Mode
 ";
 
+/// The key for the row cache.
 #[derive(PartialEq, Eq)]
 struct RowKey {
   line: usize,
@@ -94,6 +96,25 @@ impl RowKey {
   }
 }
 
+/// Follow state.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Follow {
+  #[default]
+  Off,
+  Pinned,
+  Paused,
+}
+
+impl Follow {
+  const fn label(self) -> &'static str {
+    match self {
+      Self::Off => "",
+      Self::Pinned => "[pinned]",
+      Self::Paused => "[paused]",
+    }
+  }
+}
+
 pub struct Pager {
   buffer: Buffer,
   title: String,
@@ -103,7 +124,7 @@ pub struct Pager {
   dirty: bool,
   mode: Mode,
   left: usize,
-  following: bool,
+  follow: Follow,
   opts: Options,
   search_state: SearchState,
   notice: Option<Notice>,
@@ -123,7 +144,12 @@ impl Pager {
   pub fn new(buffer: Buffer, title: String, opts: Options) -> anyhow::Result<Self> {
     let (width, height) = terminal::size()?;
     let viewport = Viewport::new(width.into(), height.into(), opts.status_bar);
-    let following = opts.initial_follow;
+    let follow = if opts.initial_follow {
+      Follow::Pinned
+    } else {
+      Follow::default()
+    };
+
     let search_state = SearchState::new(opts.search_settings);
 
     let mut pager = Self {
@@ -135,7 +161,7 @@ impl Pager {
       dirty: true,
       mode: Mode::Normal,
       left: 0,
-      following,
+      follow,
       opts,
       search_state,
       notice: None,
@@ -146,8 +172,9 @@ impl Pager {
       status_buf: String::new(),
     };
 
-    pager.buffer.set_tailing(pager.following);
-    if pager.following {
+    let following = matches!(pager.follow, Follow::Pinned);
+    pager.buffer.set_tailing(following);
+    if following {
       pager.jump_to_bottom();
     }
 
@@ -168,7 +195,7 @@ impl Pager {
         let got_data = self.buffer.read_streaming()?;
         if got_data {
           self.dirty();
-          if self.following {
+          if matches!(self.follow, Follow::Pinned) {
             self.jump_to_bottom();
           }
         }
@@ -297,9 +324,9 @@ impl Pager {
 
   fn dispatch(&mut self, action: Action) {
     use Action::{
-      Follow, GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help, LineDown, LineUp, PageDown,
-      PageUp, Quit, ScrollHome, ScrollLeft, ScrollRight, SearchBackward, SearchCaseToggle,
-      SearchForward, SearchModeToggle, SearchStart, StatusBarToggle,
+      FollowResume, FollowToggle, GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help, LineDown,
+      LineUp, PageDown, PageUp, Quit, ScrollHome, ScrollLeft, ScrollRight, SearchBackward,
+      SearchCaseToggle, SearchForward, SearchModeToggle, SearchStart, StatusBarToggle,
     };
 
     let body = self.viewport.body_height();
@@ -312,20 +339,26 @@ impl Pager {
       HalfPageUp => self.scroll_vertical(true, (body / 2).max(1)),
       HalfPageDown => self.scroll_vertical(false, (body / 2).max(1)),
       GotoTop => {
-        self.following = false;
         self.set_top(Anchor::default());
       },
       GotoBottom => {
         self.jump_to_bottom();
-        self.following = self.buffer.can_grow();
+        if self.buffer.can_grow() && self.follow == Follow::Paused {
+          self.follow = Follow::Pinned;
+        }
       },
       ScrollLeft => self.scroll_horizontal(false),
       ScrollRight => self.scroll_horizontal(true),
       ScrollHome => self.left = 0,
-      Follow => {
-        self.following.toggle();
-        self.buffer.set_tailing(self.following);
-        if self.following {
+      FollowToggle => {
+        let (new_follow, tailing) = if matches!(self.follow, Follow::Pinned | Follow::Paused) {
+          (Follow::Off, false)
+        } else {
+          (Follow::Pinned, true)
+        };
+        self.follow = new_follow;
+        self.buffer.set_tailing(tailing);
+        if matches!(self.follow, Follow::Pinned | Follow::Paused) {
           self.search_state.exhausted = false;
           self.row_cache = None;
           self.parsed_buf = ParsedLine::default();
@@ -334,6 +367,13 @@ impl Pager {
         } else {
           let _ = self.buffer.read_streaming();
         }
+      },
+      FollowResume => {
+        self.opts.follow_resume.toggle();
+        let str = if self.opts.follow_resume { "on" } else { "off" };
+        self.set_notice(NoticeKind::FollowResume(
+          format!("[follow]: resume {str}").into(),
+        ));
       },
       Help => self.mode = Mode::Help,
       Quit => self.running = false,
@@ -348,13 +388,31 @@ impl Pager {
       SearchCaseToggle => self.toggle_search_case(),
       StatusBarToggle => self.toggle_status_bar(),
     }
+    self.sync_follow();
     self.dirty();
+  }
+
+  fn sync_follow(&mut self) {
+    if matches!(self.follow, Follow::Off) {
+      return;
+    }
+    let bottom = self.viewport.bottom_line(self.top.line);
+    self.buffer.index_till_line(bottom);
+    let reached_end = bottom >= self.buffer.line_count();
+    let top = self.top;
+    let at_bottom = reached_end && top >= self.max_top();
+
+    self.follow = match (self.follow, at_bottom) {
+      (Follow::Pinned, false) => Follow::Paused,
+      (Follow::Paused, true) if self.opts.follow_resume => Follow::Pinned,
+      (state, _) => state,
+    }
   }
 
   fn toggle_status_bar(&mut self) {
     self.viewport.toggle_status_bar();
     // the body height changed, so the scroll position may no longer be valid.
-    if self.following {
+    if matches!(self.follow, Follow::Pinned) {
       self.jump_to_bottom();
     } else {
       self.set_top(self.top);
@@ -363,7 +421,6 @@ impl Pager {
 
   fn scroll_vertical(&mut self, up: bool, rows: usize) {
     if up {
-      self.following = false;
       self.top = self.rewind(self.top, rows);
       self.clamp_if_at_end();
       return;

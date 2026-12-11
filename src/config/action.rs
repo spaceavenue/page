@@ -36,6 +36,8 @@ macro_rules! keymap {
   };
 }
 
+// note: the letter case matters here, becuase 'G' == Shift + G
+
 keymap! {
     KEYMAP:
     Quit             => [Esc, 'q', CONTROL + 'c'],
@@ -50,7 +52,8 @@ keymap! {
     ScrollLeft       => [Left],
     ScrollRight      => [Right],
     ScrollHome       => ['0'],
-    Follow           => ['F'],
+    FollowToggle     => ['F'],
+    FollowResume     => [ALT + 'f'],
     SearchStart      => ['/'],
     SearchForward    => ['n'],
     SearchBackward   => ['N'],

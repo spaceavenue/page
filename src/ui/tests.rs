@@ -9,6 +9,7 @@ fn context(reading: bool) -> StatusContext<'static> {
     lines: 123,
     percent: 42,
     reading,
+    follow: "",
     notice: "",
   }
 }
@@ -31,10 +32,22 @@ fn compiled(source: &str) -> StatusTemplate {
 #[test]
 fn default_status_template_matches() {
   let status = StatusTemplate::default();
-  assert_eq!(render(&status, &context(false)), "file.txt 123 lines 42%  ");
+  assert_eq!(
+    render(&status, &context(false)),
+    "file.txt 123 lines 42%   "
+  );
   assert_eq!(
     render(&status, &context(true)),
-    "file.txt 123+ lines 42% [reading...] "
+    "file.txt 123+ lines 42%  [reading...] "
+  );
+
+  let paused = StatusContext {
+    follow: "[paused]",
+    ..context(false)
+  };
+  assert_eq!(
+    render(&status, &paused),
+    "file.txt 123 lines 42% [paused]  "
   );
 
   let context = StatusContext {
@@ -43,7 +56,7 @@ fn default_status_template_matches() {
   };
   assert_eq!(
     render(&status, &context),
-    "file.txt 123 lines 42%  [search]: wrapped around document"
+    "file.txt 123 lines 42%   [search]: wrapped around document"
   );
 }
 

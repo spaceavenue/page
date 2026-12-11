@@ -96,6 +96,7 @@ const KEYS: &[&str] = &[
   "tab-width",
   "ansi",
   "line-numbers",
+  "follow-resume",
   "print-if-fits",
   "status-format",
   "status-bar",
@@ -133,6 +134,7 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
       },
       "ansi" => opts.ansi = boolean(key, e)?,
       "line-numbers" => opts.line_numbers = boolean(key, e)?,
+      "follow-resume" => opts.follow_resume = boolean(key, e)?,
       "print-if-fits" => opts.print_if_fits = boolean(key, e)?,
       "status-bar" => opts.status_bar = boolean(key, e)?,
       "status-format" => {
@@ -199,6 +201,7 @@ mod tests {
       ("tab-width", "4"),
       ("ansi", "false"),
       ("line-numbers", "true"),
+      ("follow-resume", "true"),
       ("print-if-fits", "true"),
       ("status-bar", "true"),
       ("status-format", "\"{{percent}}\""),

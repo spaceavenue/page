@@ -84,68 +84,71 @@ page --tab-width 4 source_code.rs
 
 ### Command-Line Options
 
-| Short | Long                 | Description                                                | Default |
-|-------|----------------------|------------------------------------------------------------|---------|
-| `-f`  | `--follow`           | Follow mode (scroll on new input on stdin / file)          | `false` |
-| `-w`  | `--wrap <MODE>`      | Line wrap strategy: `soft`, `hard`, or `off`               | `soft`  |
-| `-W`  | `--no-wrap`          | Alias for `--wrap off`                                     | `false` |
-|       | `--no-ansi`          | Disable ANSI escape codes parsing                          | `false` |
-| `-N`  | `--line-numbers`     | Show line numbers in gutter                                | `false` |
-|       | `--no-line-numbers`  | Don't show line numbers in gutter                          | `true`  |
-| `-F`  | `--print-if-fits`    | Print directly to terminal if input fits                   | `false` |
-|       | `--no-print-if-fits` | Don't print directly to terminal if input fits             | `true`  |
-| `-t`  | `--tab-width <N>`    | Number of columns between tab stops (1–256)                | `8`     |
-|       | `--status-bar`       | Render status bar                                          | -       |
-|       | `--no-status-bar`    | Don't render status bar                                    | -       |
-| `-c`  | `--case <CASE>`      | Case sensitivity of the search: `smart`, `match`, `ignore` | `smart` |
-| `-s`  | `--case match`       | Alias for `--case match`                                   | -       |
-| `-i`  | `--case ignore`      | Alias for `--case ignore`                                  | -       |
-| `-S`  | `--case smart`       | Alias for `--case smart`                                   | -       |
-| `-e`  | `--regex`            | Set initial search mode to regex                           | `false` |
-| `-l`  | `--literal`          | Set initial search mode to literal                         | `true`  |
-|       | `--config`           | Path to config file                                        | -       |
-|       | `--no-config`        | Don't read from config file                                | -       |
-|       | `--theme`            | Set a builtin theme: `dark`, `light`                       | `dark`  |
-|       | `--completions`      | Generate shell completions                                 | -       |
-|       | `--manpage`          | Generate `man` page                                        | -       |
-| `-h`  | `--help`             | Print help                                                 | -       |
+| Short | Long                     | Description                                                |
+|-------|--------------------------|------------------------------------------------------------|
+| `-f`  | `--follow`               | Follow mode (scroll on new input on stdin / file)          |
+| `-f`  | `--follow-resume <bool>` | Resume follow when scrolling to end: `true` / `false`      |
+| `-f`  | `--follow-pause`         | Alias for `--follow-resume false`                          |
+| `-w`  | `--wrap <MODE>`          | Line wrap strategy: `soft`, `hard`, or `off`               |
+| `-W`  | `--no-wrap`              | Alias for `--wrap off`                                     |
+|       | `--no-ansi`              | Disable ANSI escape codes parsing                          |
+| `-N`  | `--line-numbers`         | Show line numbers in gutter                                |
+|       | `--no-line-numbers`      | Don't show line numbers in gutter                          |
+| `-F`  | `--print-if-fits`        | Print directly to terminal if input fits                   |
+|       | `--no-print-if-fits`     | Don't print directly to terminal if input fits             |
+| `-t`  | `--tab-width <N>`        | Number of columns between tab stops (1–256)                |
+|       | `--status-bar`           | Render status bar                                          |
+|       | `--no-status-bar`        | Don't render status bar                                    |
+| `-c`  | `--case <CASE>`          | Case sensitivity of the search: `smart`, `match`, `ignore` |
+| `-s`  | `--case match`           | Alias for `--case match`                                   |
+| `-i`  | `--case ignore`          | Alias for `--case ignore`                                  |
+| `-S`  | `--case smart`           | Alias for `--case smart`                                   |
+| `-e`  | `--regex`                | Set initial search mode to regex                           |
+| `-l`  | `--literal`              | Set initial search mode to literal                         |
+|       | `--config`               | Path to config file                                        |
+|       | `--no-config`            | Don't read from config file                                |
+|       | `--theme`                | Set a builtin theme: `dark`, `light`                       |
+|       | `--completions`          | Generate shell completions                                 |
+|       | `--manpage`              | Generate `man` page                                        |
+| `-h`  | `--help`                 | Print help                                                 |
 
 ### Keybinds
 
 #### Normal Mode Keybinds
 
-| Key                      | Action
-|--------------------------|---------------------------------------------|
-| `j` / `Down` / `Enter`   | line down                                   |
-| `k` / `Up`               | line up                                     |
-| `Space` / `PgDn` / `C-f` | page down                                   |
-| `PgUp` / `C-b`           | page up                                     |
-| `C-d` / `C-u`            | half page down / up                         |
-| `g` / `Home`             | go to top                                   |
-| `G` / `End`              | go to bottom                                |
-| `Left` / `Right`         | scroll horizontally (no wrap mode)          |
-| `0`                      | reset horizontal scroll                     |
-| `F`                      | toggle follow mode                          |
-| `/`                      | start searching                             |
-| `M-r`                    | toggle between regex and literal modes      |
-| `M-c`                    | cycle between smart -> match -> ignore case |
-| `M-s`                    | toggle status bar                           |
-| `h` / `?`                | help screen                                 |
-| `q` / `Esc` / `C-c`      | quit                                        |
+| Key                         | Action
+|-----------------------------|---------------------------------------------|
+| `j` / `Down` / `Enter`      | line down                                   |
+| `k` / `Up`                  | line up                                     |
+| `Space` / `PgDn` / `Ctrl-f` | page down                                   |
+| `PgUp` / `Ctrl-b`           | page up                                     |
+| `Ctrl-d` / `Ctrl-u`         | half page down / up                         |
+| `g` / `Home`                | go to top                                   |
+| `Shift-g` / `End`           | go to bottom                                |
+| `Left` / `Right`            | scroll horizontally (no wrap mode)          |
+| `0`                         | reset horizontal scroll                     |
+| `Shift-f`                   | toggle follow mode                          |
+| `Alt-f`                     | toggle follow resume / pause                |
+| `/`                         | start searching                             |
+| `Alt-r`                     | toggle between regex and literal modes      |
+| `Alt-c`                     | cycle between smart -> match -> ignore case |
+| `Alt-s`                     | toggle status bar                           |
+| `h` / `?`                   | help screen                                 |
+| `q` / `Esc` / `Ctrl-c`      | quit                                        |
 
  #### Search Mode Keybinds
 
-| Key                                  | Action                            |
-|--------------------------------------|-----------------------------------|
-| `C-c` / `Esc`                        | stop searching                    |
-| `Enter`                              | execute search                    |
-| `Left` / `Right`                     | move cursor left / right          |
-| `C-Left` / `C-Right`                 | move cursor left / right one word |
-| `Backspace` / `Delete`               | delete character left / right     |
-| `C-Backspace` / `C-Delete`           | delete word left / right          |
-| `Home`                               | move cursor to beginning of query |
-| `End`                                | move cursor to end of query       |
-| `C-l`                                | clear query                       |
+| Key                              | Action                            |
+|----------------------------------|-----------------------------------|
+| `Ctrl-c` / `Esc`                 | stop searching                    |
+| `Enter`                          | execute search                    |
+| `Left` / `Right`                 | move cursor left / right          |
+| `Ctrl-Left` / `Ctrl-Right`       | move cursor left / right one word |
+| `Backspace` / `Delete`           | delete character left / right     |
+| `Ctrl-Backspace` / `Ctrl-Delete` | delete word left / right          |
+| `Home`                           | move cursor to beginning of query |
+| `End`                            | move cursor to end of query       |
+| `Ctrl-l`                         | clear query                       |
 
 ### Config File
 

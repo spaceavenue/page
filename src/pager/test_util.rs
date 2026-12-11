@@ -13,7 +13,7 @@ pub fn test_pager(doc: &str, width: usize, height: usize) -> Pager {
     dirty: true,
     mode: Mode::Normal,
     left: 0,
-    following: false,
+    follow: Follow::Off,
     opts: Options::default(),
     search_state: SearchState::default(),
     notice: None,

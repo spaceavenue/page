@@ -8,17 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.7.0] - Unreleased
 
 ### Added
-- Support for following files as well as stdin (`--follow` covers both). `F` toggles it while
-  running and scrolling away undoes it. `G` returns to bottom and resumes follow. Note that simply
-  scrolling to the bottom wont resume it, for now.
-- Builtin themes: `light`, `dark`  
-  "light" and "dark" variants respect the configured terminal colors. "dark" is the same theme as
-  before, and is the default.
+- Support for following files as well as stdin (`--follow` covers both). Notes:
+  - `F` toggles follow mode at runtime and scrolling upwards pauses it.
+  - Scrolling to bottom resumes following by default. `G` will *always resume*.
+  - `--follow-resume false` and `--follow-pause` prevent resuming when scrolling to bottom.
+  - `Alt+f` to toggle resume behaviour at runtime.
+  - A new key `follow-resume` accepting `true/false` controls this as well.
+  - Status bar token `{follow}` shows following status: `[pinned]` or `[paused]`.
+
+- Builtin themes: `light`, `dark`. They respect the configured terminal colors. "dark" is the same
+  theme as before, and is the default.
 - `--theme` to set a built-in theme at runtime.
 - [default config](docs/config.toml) listing all the current keys and their defaults, except for 
   the theme (which is dependent on the configured terminal colors).
 - A new key `name` under `[theme]` to specify a builtin theme. Color values can still be provided
   to override the theme.
+
 - In search prompt: move left / right by word, delete word forward / backward, clear prompt.
 - Updated help screen mentions new keybinds in a "Search Mode Keybinds" section.
 - Windows support, still experimental, still undecided.

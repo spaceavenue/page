@@ -4,10 +4,11 @@ wrap = "soft"  # soft, hard, off
 line-numbers = false
 ansi = true
 tab-width = 8  # 1 to 256
+follow-resume = true
 print-if-fits = false
 status-bar = true
 # String of tokens. This lists all available ones.
-status-format = "{filename} {lines}{plus} lines {percent}% {state} {notice}"
+status-format = "{filename} {lines}{plus} lines {percent}% {follow} {state} {notice}"
 
 # Search options.
 [search]

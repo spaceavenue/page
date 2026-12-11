@@ -11,6 +11,7 @@ const NOTICE_TTL: Duration = Duration::from_secs(3);
 pub enum NoticeKind {
   NotFound,
   Wrapped,
+  FollowResume(Box<str>),
   ModeChanged(SearchMode),
   CaseChanged(SearchCase),
   ModeRejected(Box<str>),
@@ -29,6 +30,7 @@ impl Notice {
     match &self.kind {
       NoticeKind::NotFound => "[search]: no match found",
       NoticeKind::Wrapped => "[search]: wrapped around document",
+      NoticeKind::FollowResume(resume) => resume,
       NoticeKind::ModeChanged(mode) => match mode {
         SearchMode::Substring => "[search]: substring mode",
         SearchMode::Regex => "[search]: regex mode",

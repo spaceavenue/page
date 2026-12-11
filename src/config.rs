@@ -17,6 +17,8 @@ use crate::ui::Ui;
 pub struct Options {
   /// Start in follow mode (default = false).
   pub initial_follow: bool,
+  /// Whether scrolling to bottom resumes following (default = true).
+  pub follow_resume: bool,
   /// How long lines are displayed (default = soft wrap).
   pub wrap: WrapMode,
   /// Control SGR parsing (default = true).
@@ -39,6 +41,7 @@ impl Default for Options {
   fn default() -> Self {
     Self {
       initial_follow: false,
+      follow_resume: true,
       wrap: WrapMode::default(),
       ansi: true,
       tab_width: NonZeroUsize::new(8).unwrap_or(NonZeroUsize::MIN),

@@ -14,7 +14,6 @@ const SCROLL_MARGIN_COLS: usize = 8;
 impl Pager {
   /// Sets hit in pager, scrolls if not already on screen, then remember it as the search cursor.
   pub(super) fn jump_to_match(&mut self, hit: SearchHit) {
-    self.following = false;
     if let Some(raw) = self.buffer.line_bytes(hit.line) {
       self
         .parsed_buf
