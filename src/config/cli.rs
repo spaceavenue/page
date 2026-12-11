@@ -38,7 +38,7 @@ pub struct Args {
   #[arg(value_name = "FILE")]
   file: Option<PathBuf>,
 
-  /// Follow stdin as new data arrives.
+  /// Follow stdin or FILE as new data arrives.
   #[arg(short = 'f', long)]
   follow: bool,
 

@@ -5,10 +5,11 @@ A simple, modern terminal pager written in Rust.
 ## Features
 
 - Instantly open large files.
-- Full ANSI SGR styling supporting bold, dim, italic, underline, reverse, 16 standard colors, 256-color palette, and 24-bit RGB truecolor. Styling is tracked across wrapped screen rows.
-- Full Unicode support (CJK, emojis all work). Supports soft (breaks on whitespace) and hard wrapping, and a "no wrap" mode to disable it, with support for horizontal scrolling.
+- Unicode and ANSI SGR styling support. Bold, dim, italic, underline, reverse, 16 standard colors, 256-color palette, and 24-bit RGB truecolor all work. Styling is tracked across wrapped screen rows.
+- Supports soft (breaks on whitespace) and hard wrapping, and a "no wrap" mode to disable it, with support for horizontal scrolling.
 - Configurable tab stops, line numbers in the gutter and a help screen to show keymap.
 - Regex and Substring searching with Smart, Sensitive and Insensitive case, and search highlighting.
+- Follow mode for both stdin and files.
 - Config file and theming support.
 
 ## Installation
@@ -59,11 +60,11 @@ page path/to/large_file.log
 # Stream from standard input
 dmesg -w | page
 
-# Explicit stdin indicator
-cat access.log | page -
-
 # Follow growing streaming input
 journalctl -f | page -f
+
+# Follow growing file (like tail -f)
+page -f /var/log/pacman.log
 
 # Wrap at terminal width
 page --wrap hard long_lines.txt
@@ -85,7 +86,7 @@ page --tab-width 4 source_code.rs
 
 | Short | Long                 | Description                                                | Default |
 |-------|----------------------|------------------------------------------------------------|---------|
-| `-f`  | `--follow`           | Follow mode (scroll as new input arrives on stdin)         | `false` |
+| `-f`  | `--follow`           | Follow mode (scroll on new input on stdin / file)          | `false` |
 | `-w`  | `--wrap <MODE>`      | Line wrap strategy: `soft`, `hard`, or `off`               | `soft`  |
 | `-W`  | `--no-wrap`          | Alias for `--wrap off`                                     | `false` |
 |       | `--no-ansi`          | Disable ANSI escape codes parsing                          | `false` |
@@ -113,7 +114,7 @@ page --tab-width 4 source_code.rs
 
 #### Normal Mode Keybinds
 
-| key                      | action
+| Key                      | Action
 |--------------------------|---------------------------------------------|
 | `j` / `Down` / `Enter`   | line down                                   |
 | `k` / `Up`               | line up                                     |
@@ -124,6 +125,7 @@ page --tab-width 4 source_code.rs
 | `G` / `End`              | go to bottom                                |
 | `Left` / `Right`         | scroll horizontally (no wrap mode)          |
 | `0`                      | reset horizontal scroll                     |
+| `F`                      | toggle follow mode                          |
 | `/`                      | start searching                             |
 | `M-r`                    | toggle between regex and literal modes      |
 | `M-c`                    | cycle between smart -> match -> ignore case |
@@ -133,7 +135,7 @@ page --tab-width 4 source_code.rs
 
  #### Search Mode Keybinds
 
-| key                                  | action                            |
+| Key                                  | Action                            |
 |--------------------------------------|-----------------------------------|
 | `C-c` / `Esc`                        | stop searching                    |
 | `Enter`                              | execute search                    |

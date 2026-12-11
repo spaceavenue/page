@@ -8,10 +8,12 @@ use std::time::Duration;
 
 use anyhow::Context;
 use memchr::memchr_iter;
-use memmap2::{Mmap, MmapOptions};
 
-/// Files below ~64KiB are faster to load using `read()` instead of `mmap()`-ing them.
-const MMAP_THRESHOLD: usize = 64 * 1024; // 64 KiB
+/// Read 64KiB when a file is opened.
+const FILE_FIRST_READ: u64 = 64 * 1024;
+
+/// Read file in chunks of 1MiB.
+const FILE_CHUNK: u64 = 1024 * 1024;
 
 /// Read stdin in chunks of 64KiB.
 const STDIN_CHUNK: usize = 64 * 1024;
@@ -38,9 +40,31 @@ impl std::fmt::Display for Input {
   }
 }
 
+struct PagedFile {
+  file: Option<File>, // for tests this is None
+  buf: Vec<u8>,
+  at_eof: bool,
+  tailing: bool,
+}
+
+impl PagedFile {
+  fn read_chunk(&mut self, limit: u64) -> anyhow::Result<bool> {
+    let Some(file) = &self.file else {
+      self.at_eof = true;
+      return Ok(false);
+    };
+    if self.at_eof {
+      return Ok(false);
+    }
+    // bytes < limit signal EOF
+    let n = file.take(limit).read_to_end(&mut self.buf)?;
+    self.at_eof = !self.tailing && u64::try_from(n).is_ok_and(|n| n < limit);
+    Ok(n > 0)
+  }
+}
+
 enum BufferSource {
-  Mmap(Mmap),
-  Heap(Vec<u8>),
+  File(PagedFile),
   Stream(StreamBuffer),
 }
 
@@ -118,8 +142,7 @@ impl Deref for BufferSource {
 
   fn deref(&self) -> &Self::Target {
     match self {
-      Self::Mmap(mmap) => mmap,
-      Self::Heap(heap) => heap,
+      Self::File(file) => &file.buf,
       Self::Stream(stream) => &stream.data,
     }
   }
@@ -146,28 +169,24 @@ impl Buffer {
     }
   }
 
-  /// Load a file via Mmap.
+  /// Load bytes from a file. Only `FIRST_FILE_READ`, the rest is read lazily.
   ///
   /// # Errors
   ///
   /// Returns an error if opening or reading the file fails.
   fn from_file(path: &Path) -> anyhow::Result<Self> {
-    let mut file = File::open(path)?;
+    let file = File::open(path)?;
     let size = usize::try_from(file.metadata()?.len())
       .context("file is too large to fit in memory address space.")?;
 
-    let source = if size < MMAP_THRESHOLD {
-      let mut buf = Vec::with_capacity(size);
-      file.read_to_end(&mut buf)?;
-      BufferSource::Heap(buf)
-    } else {
-      // SAFETY: if a file is truncated while open, we will receive a SIGBUS.
-      let mmap = unsafe { MmapOptions::new().len(size).map(&file)? };
-      // hint the kernel to perform bulk readahead and sequential TLB prep
-      #[cfg(unix)]
-      let _ = mmap.advise(memmap2::Advice::Sequential);
-      BufferSource::Mmap(mmap)
+    let mut paged_file = PagedFile {
+      file: Some(file),
+      buf: Vec::with_capacity(size),
+      at_eof: false,
+      tailing: false,
     };
+    paged_file.read_chunk(FILE_FIRST_READ)?;
+    let source = BufferSource::File(paged_file);
 
     Ok(Self {
       source,
@@ -211,16 +230,17 @@ impl Buffer {
     })
   }
 
-  /// Read newly arrived data from the background stdin reader.
+  /// Read newly arrived data on a stream.
   ///
   /// # Errors
   ///
   /// Returns an error if an I/O error occurred while reading from stdin.
-  pub fn read_from_stdin(&mut self) -> anyhow::Result<bool> {
-    let BufferSource::Stream(stream) = &mut self.source else {
-      return Ok(false);
-    };
-    stream.read_chunk()
+  pub fn read_streaming(&mut self) -> anyhow::Result<bool> {
+    match self.source {
+      // files do not grow yet (follow mode for files is not implemented)
+      BufferSource::File(ref mut file) => file.read_chunk(FILE_CHUNK),
+      BufferSource::Stream(ref mut stream) => stream.read_chunk(),
+    }
   }
 
   fn spawn_stdin_reader(
@@ -261,13 +281,39 @@ impl Buffer {
     matches!(&self.source, BufferSource::Stream(stream) if stream.is_streaming())
   }
 
-  /// Whether every byte currently available has been scanned for newlines.
+  /// Check if source is at EOF.
+  pub const fn at_eof(&self) -> bool {
+    match &self.source {
+      BufferSource::File(file) => file.at_eof,
+      BufferSource::Stream(_) => true,
+    }
+  }
+
+  /// If source is a file, set whether it is being tailed.
+  pub const fn set_tailing(&mut self, tailing: bool) {
+    if let BufferSource::File(file) = &mut self.source {
+      file.tailing = tailing;
+      if tailing {
+        file.at_eof = false;
+      }
+    }
+  }
+
+  /// Check if the source can still grow.
+  pub const fn can_grow(&self) -> bool {
+    match &self.source {
+      BufferSource::File(file) => file.tailing,
+      BufferSource::Stream(stream) => stream.is_streaming(),
+    }
+  }
+
+  /// Whether every byte of the input has been read and scanned for newlines.
   ///
-  /// A streaming source is never fully indexed until its reader disconnects,
-  /// even if all data received so far has been scanned.
+  /// Stdin is never fully indexed until its reader disconnects, even if all data received so far
+  /// has been scanned. A file is not fully indexed until it has been read to its end.
   #[must_use]
   pub fn is_fully_indexed(&self) -> bool {
-    !self.is_streaming() && self.scanned >= self.source.len()
+    !self.is_streaming() && self.at_eof() && self.scanned >= self.source.len()
   }
 
   /// Wait for `lines` number of lines to arrive on a streaming source.
@@ -287,23 +333,44 @@ impl Buffer {
     }
   }
 
+  /// Read more of a file. Returns whether any bytes were added.
+  fn read_from_file(&mut self) -> bool {
+    let BufferSource::File(file) = &mut self.source else {
+      return false;
+    };
+    // if indexing failed just end it
+    file.read_chunk(FILE_CHUNK).unwrap_or_else(|_| {
+      file.at_eof = true;
+      false
+    })
+  }
+
+  /// Scan newlines until `done(newline_offset, newlines_recorded)` is false. If source is a file,
+  /// read more of it when the loaded bytes run out.
+  fn scan_until(&mut self, done: impl Fn(usize, usize) -> bool) {
+    loop {
+      let start = self.scanned;
+      let loaded = self.source.get(start..).unwrap_or(&[]);
+      for pos in memchr_iter(b'\n', loaded) {
+        self.line_offsets.push(start + pos);
+        if done(start + pos, self.line_offsets.len()) {
+          self.scanned = start + pos + 1;
+          return;
+        }
+      }
+      self.scanned = self.source.len();
+      if !self.read_from_file() {
+        return;
+      }
+    }
+  }
+
   /// Index till at least the `target_line`.
   pub fn index_till_line(&mut self, target_line: usize) {
     if self.line_offsets.len() > target_line {
       return;
     }
-
-    let bytes = &self.source;
-    let start = self.scanned;
-    for pos in memchr_iter(b'\n', bytes.get(start..).unwrap_or(&[])) {
-      self.line_offsets.push(start + pos);
-      if self.line_offsets.len() > target_line {
-        self.scanned = start + pos + 1;
-        return;
-      }
-    }
-
-    self.scanned = bytes.len();
+    self.scan_until(|_, count| count > target_line);
   }
 
   /// Index till at least the first newline at or past `target_byte`.
@@ -315,18 +382,7 @@ impl Buffer {
     {
       return;
     }
-
-    let bytes = &self.source;
-    let start = self.scanned;
-    for pos in memchr_iter(b'\n', bytes.get(start..).unwrap_or(&[])) {
-      self.line_offsets.push(start + pos);
-      if start + pos >= target_byte {
-        self.scanned = start + pos + 1;
-        return;
-      }
-    }
-
-    self.scanned = bytes.len();
+    self.scan_until(|newline, _| newline >= target_byte);
   }
 
   /// Get total number of lines indedex so far.
@@ -375,6 +431,7 @@ impl Buffer {
     Some(from..end)
   }
 
+  /// Get the bytes starting from `from` and covering about `budget` bytes.
   pub fn block_bytes(&mut self, from: usize, budget: usize) -> Option<(Range<usize>, &[u8])> {
     let lines = self.block_range(from, budget)?;
     let start = self.line_range(lines.start)?.start;
@@ -386,7 +443,12 @@ impl Buffer {
   pub fn from_bytes(contents: &[u8]) -> Self {
     let contents = contents.to_vec();
     Self {
-      source: BufferSource::Heap(contents),
+      source: BufferSource::File(PagedFile {
+        file: None,
+        buf: contents,
+        at_eof: true,
+        tailing: false,
+      }),
       line_offsets: Vec::new(),
       scanned: 0,
     }
@@ -438,7 +500,7 @@ mod tests {
     assert!(!buf.is_fully_indexed());
 
     data_tx.send(Ok(b"line 1\nline 2\n".to_vec())).unwrap();
-    assert!(buf.read_from_stdin().unwrap());
+    assert!(buf.read_streaming().unwrap());
     buf.index_till_line(1);
     assert_eq!(buf.line_bytes(0), Some(&b"line 1"[..]));
     assert_eq!(buf.line_bytes(1), Some(&b"line 2"[..]));
@@ -449,7 +511,7 @@ mod tests {
 
     drop(data_tx);
     // EOF disconnect
-    assert!(!buf.read_from_stdin().unwrap());
+    assert!(!buf.read_streaming().unwrap());
     assert!(!buf.is_streaming());
     assert!(buf.is_fully_indexed());
     assert_eq!(buf.line_count(), 2);
@@ -499,5 +561,96 @@ mod tests {
         );
       }
     }
+  }
+
+  fn temp_file(name: &str, contents: &[u8]) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("page-test-{}-{name}", std::process::id()));
+    std::fs::write(&path, contents).unwrap();
+    path
+  }
+
+  fn numbered_lines(count: usize) -> Vec<u8> {
+    (0..count).fold(Vec::new(), |mut out, n| {
+      out.extend_from_slice(format!("line {n}\n").as_bytes());
+      out
+    })
+  }
+
+  #[test]
+  fn file_read_only_as_deep_as_needed() {
+    let data = numbered_lines(400_000);
+    let path = temp_file("lazy", &data);
+    let mut buf = Buffer::load(&Input::Path(path.clone())).unwrap();
+
+    buf.index_till_line(0);
+    assert_eq!(buf.line_bytes(0), Some(&b"line 0"[..]));
+    assert!(
+      buf.source.len() < data.len(),
+      "read the whole file for line 0"
+    );
+    assert!(!buf.is_fully_indexed());
+
+    buf.index_till_line(usize::MAX);
+    assert!(buf.is_fully_indexed());
+    assert_eq!(buf.source.len(), data.len());
+    assert_eq!(buf.line_count(), 400_000);
+    assert_eq!(buf.line_bytes(399_999), Some(&b"line 399999"[..]));
+    std::fs::remove_file(path).ok();
+  }
+
+  #[test]
+  fn file_tail_without_newline_is_line_across_chunks() {
+    let mut data = numbered_lines(20_000);
+    data.extend_from_slice(b"no newline at the end");
+    let path = temp_file("tail", &data);
+    let mut buf = Buffer::load(&Input::Path(path.clone())).unwrap();
+
+    buf.index_till_line(usize::MAX);
+    assert_eq!(buf.line_count(), 20_001);
+    assert_eq!(buf.line_bytes(20_000), Some(&b"no newline at the end"[..]));
+    std::fs::remove_file(path).ok();
+  }
+
+  #[test]
+  fn small_file_complete_after_open() {
+    let path = temp_file("small", b"a\nb");
+    let mut buf = Buffer::load(&Input::Path(path.clone())).unwrap();
+    buf.index_till_line(usize::MAX);
+    assert!(buf.is_fully_indexed());
+    assert_eq!(buf.line_count(), 2);
+    std::fs::remove_file(path).ok();
+  }
+
+  #[test]
+  fn tailed_file_gets_new_data() {
+    use std::io::Write;
+    let path = temp_file("tail-grow", b"a\nb");
+    let mut buf = Buffer::load(&Input::Path(path.clone())).unwrap();
+    buf.index_till_line(usize::MAX);
+    assert!(buf.is_fully_indexed());
+    assert_eq!(buf.line_count(), 2); // "b" is a line only because the file ended
+
+    buf.set_tailing(true);
+    assert!(buf.can_grow());
+    assert!(!buf.is_fully_indexed());
+    assert_eq!(buf.line_count(), 1); // "b" may still change
+
+    let mut file = std::fs::OpenOptions::new()
+      .append(true)
+      .open(&path)
+      .unwrap();
+    file.write_all(b"c\nd\n").unwrap();
+    assert!(buf.read_streaming().unwrap());
+    buf.index_till_line(usize::MAX);
+    assert_eq!(buf.line_bytes(1), Some(&b"bc"[..]));
+    assert_eq!(buf.line_count(), 3);
+    assert!(!buf.read_streaming().unwrap());
+    assert!(!buf.at_eof());
+
+    buf.set_tailing(false);
+    assert!(!buf.read_streaming().unwrap());
+    assert!(buf.at_eof());
+    assert!(buf.is_fully_indexed());
+    std::fs::remove_file(path).ok();
   }
 }

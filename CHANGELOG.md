@@ -8,7 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.7.0] - Unreleased
 
 ### Added
-- Builtin themes: `light`, `dark`
+- Support for following files as well as stdin (`--follow` covers both). `F` toggles it while
+  running and scrolling away undoes it. `G` returns to bottom and resumes follow. Note that simply
+  scrolling to the bottom wont resume it, for now.
+- Builtin themes: `light`, `dark`  
   "light" and "dark" variants respect the configured terminal colors. "dark" is the same theme as
   before, and is the default.
 - `--theme` to set a built-in theme at runtime.

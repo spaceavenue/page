@@ -41,6 +41,7 @@ const HELP: &str = r"page-rs
   G / End                go to bottom
   Left / Right           scroll horizontally (no wrap mode)
   0                      reset horizontal scroll
+  F                      toggle follow mode
   /                      start searching
   M-r                    toggle between regex and literal modes
   M-c                    cycle between smart -> match -> ignore case
@@ -145,6 +146,7 @@ impl Pager {
       status_buf: String::new(),
     };
 
+    pager.buffer.set_tailing(pager.following);
     if pager.following {
       pager.jump_to_bottom();
     }
@@ -162,11 +164,13 @@ impl Pager {
 
     while self.running {
       self.expire_notice(Instant::now());
-      let got_data = self.buffer.read_from_stdin()?;
-      if got_data {
-        self.dirty();
-        if self.following {
-          self.jump_to_bottom();
+      if self.buffer.can_grow() {
+        let got_data = self.buffer.read_streaming()?;
+        if got_data {
+          self.dirty();
+          if self.following {
+            self.jump_to_bottom();
+          }
         }
       }
 
@@ -177,6 +181,7 @@ impl Pager {
         stdout.flush()?;
         self.clean();
       }
+
       let timeout = self.next_wakeup(Instant::now());
       let mut ready = timeout.map_or(Ok(true), event::poll)?;
       let mut handled = 0;
@@ -193,11 +198,11 @@ impl Pager {
   fn next_wakeup(&self, now: Instant) -> Option<Duration> {
     if let Some(notice) = &self.notice {
       let duration = notice.expires.saturating_duration_since(now);
-      if self.buffer.is_streaming() {
+      if self.buffer.can_grow() {
         return Some(duration.min(STREAM_POLL_INTERVAL));
       }
       return Some(duration);
-    } else if self.buffer.is_streaming() {
+    } else if self.buffer.can_grow() {
       return Some(STREAM_POLL_INTERVAL);
     }
     None
@@ -292,9 +297,9 @@ impl Pager {
 
   fn dispatch(&mut self, action: Action) {
     use Action::{
-      GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help, LineDown, LineUp, PageDown, PageUp,
-      Quit, ScrollHome, ScrollLeft, ScrollRight, SearchBackward, SearchCaseToggle, SearchForward,
-      SearchModeToggle, SearchStart, StatusBarToggle,
+      Follow, GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help, LineDown, LineUp, PageDown,
+      PageUp, Quit, ScrollHome, ScrollLeft, ScrollRight, SearchBackward, SearchCaseToggle,
+      SearchForward, SearchModeToggle, SearchStart, StatusBarToggle,
     };
 
     let body = self.viewport.body_height();
@@ -310,10 +315,26 @@ impl Pager {
         self.following = false;
         self.set_top(Anchor::default());
       },
-      GotoBottom => self.jump_to_bottom(),
+      GotoBottom => {
+        self.jump_to_bottom();
+        self.following = self.buffer.can_grow();
+      },
       ScrollLeft => self.scroll_horizontal(false),
       ScrollRight => self.scroll_horizontal(true),
       ScrollHome => self.left = 0,
+      Follow => {
+        self.following.toggle();
+        self.buffer.set_tailing(self.following);
+        if self.following {
+          self.search_state.exhausted = false;
+          self.row_cache = None;
+          self.parsed_buf = ParsedLine::default();
+          self.rows_buf = ParsedLine::default();
+          self.jump_to_bottom();
+        } else {
+          let _ = self.buffer.read_streaming();
+        }
+      },
       Help => self.mode = Mode::Help,
       Quit => self.running = false,
       SearchStart => self.mode = Mode::Search(SearchPrompt::new(self.search_state.settings)),
@@ -415,7 +436,6 @@ impl Pager {
   fn jump_to_bottom(&mut self) {
     self.buffer.index_till_line(usize::MAX);
     self.top = self.max_top();
-    self.following = self.buffer.is_streaming();
   }
 
   fn clamp_if_at_end(&mut self) {

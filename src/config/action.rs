@@ -50,6 +50,7 @@ keymap! {
     ScrollLeft       => [Left],
     ScrollRight      => [Right],
     ScrollHome       => ['0'],
+    Follow           => ['F'],
     SearchStart      => ['/'],
     SearchForward    => ['n'],
     SearchBackward   => ['N'],
