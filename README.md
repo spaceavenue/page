@@ -9,7 +9,7 @@ A simple, modern terminal pager written in Rust.
 - Supports soft (breaks on whitespace) and hard wrapping, and a "no wrap" mode to disable it, with support for horizontal scrolling.
 - Configurable tab stops, line numbers in the gutter and a help screen to show keymap.
 - Regex and Substring searching with Smart, Sensitive and Insensitive case, and search highlighting.
-- Follow mode for both stdin and files.
+- Follow mode for both stdin and files, with replacement and truncation handling.
 - Config file and theming support.
 
 ## Installation
@@ -84,33 +84,33 @@ page --tab-width 4 source_code.rs
 
 ### Command-Line Options
 
-| Short | Long                     | Description                                                |
-|-------|--------------------------|------------------------------------------------------------|
-| `-f`  | `--follow`               | Follow mode (scroll on new input on stdin / file)          |
-| `-f`  | `--follow-resume <bool>` | Resume follow when scrolling to end: `true` / `false`      |
-| `-f`  | `--follow-pause`         | Alias for `--follow-resume false`                          |
-| `-w`  | `--wrap <MODE>`          | Line wrap strategy: `soft`, `hard`, or `off`               |
-| `-W`  | `--no-wrap`              | Alias for `--wrap off`                                     |
-|       | `--no-ansi`              | Disable ANSI escape codes parsing                          |
-| `-N`  | `--line-numbers`         | Show line numbers in gutter                                |
-|       | `--no-line-numbers`      | Don't show line numbers in gutter                          |
-| `-F`  | `--print-if-fits`        | Print directly to terminal if input fits                   |
-|       | `--no-print-if-fits`     | Don't print directly to terminal if input fits             |
-| `-t`  | `--tab-width <N>`        | Number of columns between tab stops (1–256)                |
-|       | `--status-bar`           | Render status bar                                          |
-|       | `--no-status-bar`        | Don't render status bar                                    |
-| `-c`  | `--case <CASE>`          | Case sensitivity of the search: `smart`, `match`, `ignore` |
-| `-s`  | `--case match`           | Alias for `--case match`                                   |
-| `-i`  | `--case ignore`          | Alias for `--case ignore`                                  |
-| `-S`  | `--case smart`           | Alias for `--case smart`                                   |
-| `-e`  | `--regex`                | Set initial search mode to regex                           |
-| `-l`  | `--literal`              | Set initial search mode to literal                         |
-|       | `--config`               | Path to config file                                        |
-|       | `--no-config`            | Don't read from config file                                |
-|       | `--theme`                | Set a builtin theme: `dark`, `light`                       |
-|       | `--completions`          | Generate shell completions                                 |
-|       | `--manpage`              | Generate `man` page                                        |
-| `-h`  | `--help`                 | Print help                                                 |
+| Short | Long                     | Description                                           |
+|-------|--------------------------|-------------------------------------------------------|
+| `-f`  | `--follow`               | Follow mode (scroll on new input on stdin / file)     |
+|       | `--follow-resume <bool>` | Resume follow when scrolling to end: `true` / `false` |
+|       | `--follow-pause`         | Alias for `--follow-resume false`                     |
+| `-w`  | `--wrap <MODE>`          | Line wrap strategy: `soft`, `hard`, or `off`          |
+| `-W`  | `--no-wrap`              | Alias for `--wrap off`                                |
+|       | `--no-ansi`              | Disable ANSI escape codes parsing                     |
+| `-N`  | `--line-numbers`         | Show line numbers in gutter                           |
+|       | `--no-line-numbers`      | Don't show line numbers in gutter                     |
+| `-F`  | `--print-if-fits`        | Print directly to terminal if input fits              |
+|       | `--no-print-if-fits`     | Don't print directly to terminal if input fits        |
+| `-t`  | `--tab-width <N>`        | Number of columns between tab stops (1–256)           |
+|       | `--status-bar`           | Render status bar                                     |
+|       | `--no-status-bar`        | Don't render status bar                               |
+| `-c`  | `--case <CASE>`          | Search case sensitivity: `smart`, `match`, `ignore`   |
+| `-s`  | `--case match`           | Alias for `--case match`                              |
+| `-i`  | `--case ignore`          | Alias for `--case ignore`                             |
+| `-S`  | `--case smart`           | Alias for `--case smart`                              |
+| `-e`  | `--regex`                | Set initial search mode to regex                      |
+| `-l`  | `--literal`              | Set initial search mode to literal                    |
+|       | `--config`               | Path to config file                                   |
+|       | `--no-config`            | Don't read from config file                           |
+|       | `--theme`                | Set a builtin theme: `dark`, `light`                  |
+|       | `--completions`          | Generate shell completions                            |
+|       | `--manpage`              | Generate `man` page                                   |
+| `-h`  | `--help`                 | Print help                                            |
 
 ### Keybinds
 

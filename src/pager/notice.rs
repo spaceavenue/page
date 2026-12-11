@@ -12,6 +12,7 @@ pub enum NoticeKind {
   NotFound,
   Wrapped,
   FollowResume(Box<str>),
+  FileChanged(&'static str),
   ModeChanged(SearchMode),
   CaseChanged(SearchCase),
   ModeRejected(Box<str>),
@@ -31,6 +32,7 @@ impl Notice {
       NoticeKind::NotFound => "[search]: no match found",
       NoticeKind::Wrapped => "[search]: wrapped around document",
       NoticeKind::FollowResume(resume) => resume,
+      NoticeKind::FileChanged(msg) => msg,
       NoticeKind::ModeChanged(mode) => match mode {
         SearchMode::Substring => "[search]: substring mode",
         SearchMode::Regex => "[search]: regex mode",

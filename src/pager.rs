@@ -8,9 +8,9 @@ use std::io::{BufWriter, Write};
 use std::num::NonZeroUsize;
 use std::time::{Duration, Instant};
 
+use crossterm::event;
 use crossterm::event::KeyCode::{Backspace, Char, Delete, End, Enter, Esc, Home, Left, Right};
 use crossterm::event::{Event, KeyEvent, KeyModifiers};
-use crossterm::{event, terminal};
 
 use crate::buffer::Buffer;
 use crate::config::Options;
@@ -141,9 +141,11 @@ impl Pager {
   /// # Errors
   ///
   /// Returns an error if querying the terminal dimensions fails.
-  pub fn new(buffer: Buffer, title: String, opts: Options) -> anyhow::Result<Self> {
-    let (width, height) = terminal::size()?;
-    let viewport = Viewport::new(width.into(), height.into(), opts.status_bar);
+  pub fn new(mut viewport: Viewport, buffer: Buffer, title: String, opts: Options) -> Self {
+    if viewport.status_bar() != opts.status_bar {
+      viewport.toggle_status_bar();
+    }
+
     let follow = if opts.initial_follow {
       Follow::Pinned
     } else {
@@ -178,7 +180,7 @@ impl Pager {
       pager.jump_to_bottom();
     }
 
-    Ok(pager)
+    pager
   }
 
   /// Run the interactive pager event loop.
@@ -192,8 +194,18 @@ impl Pager {
     while self.running {
       self.expire_notice(Instant::now());
       if self.buffer.can_grow() {
-        let got_data = self.buffer.read_streaming()?;
-        if got_data {
+        let poll = self.buffer.read_streaming()?;
+        if let Some(rotation) = poll.rotation {
+          self.reset_caches();
+          if matches!(self.follow, Follow::Pinned) {
+            self.jump_to_bottom();
+          } else {
+            self.set_top(Anchor::default());
+          }
+          self.set_notice(NoticeKind::FileChanged(rotation.label()));
+          self.dirty();
+        }
+        if poll.got_data {
           self.dirty();
           if matches!(self.follow, Follow::Pinned) {
             self.jump_to_bottom();
@@ -359,13 +371,10 @@ impl Pager {
         self.follow = new_follow;
         self.buffer.set_tailing(tailing);
         if matches!(self.follow, Follow::Pinned | Follow::Paused) {
-          self.search_state.exhausted = false;
-          self.row_cache = None;
-          self.parsed_buf = ParsedLine::default();
-          self.rows_buf = ParsedLine::default();
+          self.reset_caches();
           self.jump_to_bottom();
         } else {
-          let _ = self.buffer.read_streaming();
+          let _ = self.buffer.read_streaming(); // read here to update file.at_eof
         }
       },
       FollowResume => {
@@ -390,6 +399,13 @@ impl Pager {
     }
     self.sync_follow();
     self.dirty();
+  }
+
+  fn reset_caches(&mut self) {
+    self.search_state.reset();
+    self.row_cache = None;
+    self.parsed_buf = ParsedLine::default();
+    self.rows_buf = ParsedLine::default();
   }
 
   fn sync_follow(&mut self) {

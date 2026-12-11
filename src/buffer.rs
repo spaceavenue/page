@@ -1,5 +1,5 @@
 use std::fs::File;
-use std::io::{self, Read};
+use std::io::{self, Read, Seek};
 use std::ops::{Deref, Range};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, SyncSender};
@@ -40,8 +40,50 @@ impl std::fmt::Display for Input {
   }
 }
 
+/// The kind of rotation we got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RotationKind {
+  Truncate,
+  Replace,
+}
+
+impl RotationKind {
+  pub const fn label(self) -> &'static str {
+    match self {
+      Self::Truncate => "[file truncated]",
+      Self::Replace => "[file replaced]",
+    }
+  }
+}
+
+pub struct Poll {
+  pub got_data: bool,
+  pub rotation: Option<RotationKind>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FileId(Option<(u64, u64)>);
+
+impl FileId {
+  #[cfg(unix)]
+  fn of(metadata: &std::fs::Metadata) -> Self {
+    use std::os::unix::fs::MetadataExt;
+    Self(Some((metadata.dev(), metadata.ino())))
+  }
+  #[cfg(not(unix))]
+  fn of(_: &std::fs::Metadata) -> Self {
+    Self(None)
+  }
+}
+
+struct Backing {
+  file: File,
+  path: PathBuf,
+  id: FileId,
+}
+
 struct PagedFile {
-  file: Option<File>, // for tests this is None
+  backing: Option<Backing>,
   buf: Vec<u8>,
   at_eof: bool,
   tailing: bool,
@@ -49,7 +91,7 @@ struct PagedFile {
 
 impl PagedFile {
   fn read_chunk(&mut self, limit: u64) -> anyhow::Result<bool> {
-    let Some(file) = &self.file else {
+    let Some(backing) = &self.backing else {
       self.at_eof = true;
       return Ok(false);
     };
@@ -57,9 +99,41 @@ impl PagedFile {
       return Ok(false);
     }
     // bytes < limit signal EOF
-    let n = file.take(limit).read_to_end(&mut self.buf)?;
+    let n = (&backing.file).take(limit).read_to_end(&mut self.buf)?;
     self.at_eof = !self.tailing && u64::try_from(n).is_ok_and(|n| n < limit);
     Ok(n > 0)
+  }
+
+  fn check_rotation(&mut self) -> anyhow::Result<Option<RotationKind>> {
+    let Some(backing) = &mut self.backing else {
+      self.at_eof = true;
+      return Ok(None);
+    };
+
+    if backing.file.metadata()?.len() < u64::try_from(self.buf.len())? {
+      backing.file.seek(io::SeekFrom::Start(0))?;
+      self.buf.clear();
+      self.at_eof = false;
+      return Ok(Some(RotationKind::Truncate));
+    }
+
+    let Ok(f_meta) = std::fs::metadata(&backing.path) else {
+      return Ok(None);
+    };
+    let f_id = FileId::of(&f_meta);
+
+    if backing.id != f_id {
+      let Ok(file) = File::open(&backing.path) else {
+        return Ok(None);
+      };
+      let new_meta = file.metadata()?;
+      backing.file = file;
+      backing.id = FileId::of(&new_meta);
+      self.buf.clear();
+      self.at_eof = false;
+      return Ok(Some(RotationKind::Replace));
+    }
+    Ok(None)
   }
 }
 
@@ -179,8 +253,15 @@ impl Buffer {
     let size = usize::try_from(file.metadata()?.len())
       .context("file is too large to fit in memory address space.")?;
 
+    let meta = file.metadata()?;
+    let backing = Some(Backing {
+      file,
+      path: path.to_path_buf(),
+      id: FileId::of(&meta),
+    });
+
     let mut paged_file = PagedFile {
-      file: Some(file),
+      backing,
       buf: Vec::with_capacity(size),
       at_eof: false,
       tailing: false,
@@ -235,11 +316,25 @@ impl Buffer {
   /// # Errors
   ///
   /// Returns an error if an I/O error occurred while reading from stdin.
-  pub fn read_streaming(&mut self) -> anyhow::Result<bool> {
+  pub fn read_streaming(&mut self) -> anyhow::Result<Poll> {
     match self.source {
-      // files do not grow yet (follow mode for files is not implemented)
-      BufferSource::File(ref mut file) => file.read_chunk(FILE_CHUNK),
-      BufferSource::Stream(ref mut stream) => stream.read_chunk(),
+      BufferSource::File(ref mut file) => {
+        let rotation = if file.tailing
+          && let Some(r) = file.check_rotation()?
+        {
+          self.line_offsets.clear();
+          self.scanned = 0;
+          Some(r)
+        } else {
+          None
+        };
+        let got_data = file.read_chunk(FILE_CHUNK)?;
+        Ok(Poll { got_data, rotation })
+      },
+      BufferSource::Stream(ref mut stream) => Ok(Poll {
+        got_data: stream.read_chunk()?,
+        rotation: None,
+      }),
     }
   }
 
@@ -385,7 +480,7 @@ impl Buffer {
     self.scan_until(|newline, _| newline >= target_byte);
   }
 
-  /// Get total number of lines indedex so far.
+  /// Get total number of lines indexed so far.
   #[must_use]
   pub fn line_count(&self) -> usize {
     let tail_start = self.line_offsets.last().map_or(0, |&newline| newline + 1);
@@ -444,7 +539,7 @@ impl Buffer {
     let contents = contents.to_vec();
     Self {
       source: BufferSource::File(PagedFile {
-        file: None,
+        backing: None,
         buf: contents,
         at_eof: true,
         tailing: false,
@@ -500,7 +595,7 @@ mod tests {
     assert!(!buf.is_fully_indexed());
 
     data_tx.send(Ok(b"line 1\nline 2\n".to_vec())).unwrap();
-    assert!(buf.read_streaming().unwrap());
+    assert!(buf.read_streaming().unwrap().got_data);
     buf.index_till_line(1);
     assert_eq!(buf.line_bytes(0), Some(&b"line 1"[..]));
     assert_eq!(buf.line_bytes(1), Some(&b"line 2"[..]));
@@ -511,7 +606,7 @@ mod tests {
 
     drop(data_tx);
     // EOF disconnect
-    assert!(!buf.read_streaming().unwrap());
+    assert!(!buf.read_streaming().unwrap().got_data);
     assert!(!buf.is_streaming());
     assert!(buf.is_fully_indexed());
     assert_eq!(buf.line_count(), 2);
@@ -640,17 +735,102 @@ mod tests {
       .open(&path)
       .unwrap();
     file.write_all(b"c\nd\n").unwrap();
-    assert!(buf.read_streaming().unwrap());
+    assert!(buf.read_streaming().unwrap().got_data);
     buf.index_till_line(usize::MAX);
     assert_eq!(buf.line_bytes(1), Some(&b"bc"[..]));
     assert_eq!(buf.line_count(), 3);
-    assert!(!buf.read_streaming().unwrap());
+    assert!(!buf.read_streaming().unwrap().got_data);
     assert!(!buf.at_eof());
 
     buf.set_tailing(false);
-    assert!(!buf.read_streaming().unwrap());
+    assert!(!buf.read_streaming().unwrap().got_data);
     assert!(buf.at_eof());
     assert!(buf.is_fully_indexed());
     std::fs::remove_file(path).ok();
+  }
+
+  fn tailed(name: &str, contents: &[u8]) -> (Buffer, PathBuf) {
+    let path = temp_file(name, contents);
+    let mut buf = Buffer::load(&Input::Path(path.clone())).unwrap();
+    buf.index_till_line(usize::MAX);
+    buf.set_tailing(true);
+    (buf, path)
+  }
+
+  #[test]
+  fn tailed_file_untouched_never_reset() {
+    let (mut buf, path) = tailed("rot-none", &numbered_lines(10));
+    for _ in 0..3 {
+      buf.read_streaming().unwrap();
+    }
+    assert_eq!(buf.line_count(), 10);
+    std::fs::remove_file(path).ok();
+  }
+
+  #[test]
+  fn truncated_file_resets_buffer() {
+    let (mut buf, path) = tailed("rot-trunc", &numbered_lines(10));
+    std::fs::OpenOptions::new()
+      .write(true)
+      .open(&path)
+      .unwrap()
+      .set_len(0)
+      .unwrap();
+    buf.read_streaming().unwrap();
+    assert_eq!(buf.line_count(), 0);
+    std::fs::remove_file(path).ok();
+  }
+
+  #[test]
+  fn truncation_ignored_when_not_tailing() {
+    let (mut buf, path) = tailed("rot-off", &numbered_lines(10));
+    buf.set_tailing(false);
+    std::fs::write(&path, b"").unwrap();
+    buf.read_streaming().unwrap();
+    std::fs::remove_file(path).ok();
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn replaced_file_reopened() {
+    let (mut buf, path) = tailed("rot-replace", &numbered_lines(10));
+    let old = path.with_extension("old");
+    std::fs::rename(&path, &old).unwrap();
+    std::fs::write(&path, b"fresh 0\nfresh 1\nfresh 2\nfresh 3\nfresh 4\nfresh 5\nfresh 6\nfresh 7\nfresh 8\nfresh 9\nfresh 10\n").unwrap();
+
+    assert!(buf.read_streaming().unwrap().got_data);
+    buf.index_till_line(usize::MAX);
+    assert_eq!(buf.line_bytes(0), Some(&b"fresh 0"[..]));
+    assert_eq!(buf.line_count(), 11);
+
+    // and it keeps following the new file
+    let mut file = std::fs::OpenOptions::new()
+      .append(true)
+      .open(&path)
+      .unwrap();
+    std::io::Write::write_all(&mut file, b"fresh 11\n").unwrap();
+    assert!(buf.read_streaming().unwrap().got_data);
+    buf.index_till_line(usize::MAX);
+    assert_eq!(buf.line_count(), 12);
+    std::fs::remove_file(path).ok();
+    std::fs::remove_file(old).ok();
+  }
+
+  #[cfg(unix)]
+  #[test]
+  fn missing_path_keeps_old_file_until_it_returns() {
+    let (mut buf, path) = tailed("rot-missing", &numbered_lines(10));
+    let old = path.with_extension("old");
+    std::fs::rename(&path, &old).unwrap();
+
+    buf.read_streaming().unwrap();
+    assert_eq!(buf.line_count(), 10);
+
+    std::fs::write(&path, b"new\n").unwrap();
+    buf.read_streaming().unwrap();
+    buf.index_till_line(usize::MAX);
+    assert_eq!(buf.line_bytes(0), Some(&b"new"[..]));
+    std::fs::remove_file(path).ok();
+    std::fs::remove_file(old).ok();
   }
 }

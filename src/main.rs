@@ -24,10 +24,11 @@ fn main() -> anyhow::Result<()> {
   }
   let mut buffer = Buffer::load(&cli.input)?;
 
+  let term_size = terminal::size()?;
+  let (width, height) = (term_size.0.into(), term_size.1.into());
+  let viewport = Viewport::new(width, height, true);
+
   if cli.options.print_if_fits {
-    let term_size = terminal::size()?;
-    let (width, height) = (term_size.0.into(), term_size.1.into());
-    let viewport = Viewport::new(width, height, true);
     buffer.wait_for_lines(height)?;
     if output::fits(&mut buffer, &cli.options, viewport) {
       return output::print_screen(&buffer, &cli.options, viewport, &mut stdout().lock());
@@ -35,5 +36,5 @@ fn main() -> anyhow::Result<()> {
   }
 
   let _guard = ui::terminal::init(&cli.options.ui.theme)?;
-  Pager::new(buffer, cli.input.to_string(), cli.options)?.run()
+  Pager::new(viewport, buffer, cli.input.to_string(), cli.options).run()
 }

@@ -5,7 +5,7 @@ All notable changes to `page` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.7.0] - Unreleased
+## [0.7.0] - 2026-12-11
 
 ### Added
 - Support for following files as well as stdin (`--follow` covers both). Notes:
@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `Alt+f` to toggle resume behaviour at runtime.
   - A new key `follow-resume` accepting `true/false` controls this as well.
   - Status bar token `{follow}` shows following status: `[pinned]` or `[paused]`.
+  - While following a file, if it truncated or gets replaced, the pager will handle it by showing
+    the updated contents. By default, files are replaced *by name*, like `tail -F`.
 
 - Builtin themes: `light`, `dark`. They respect the configured terminal colors. "dark" is the same
   theme as before, and is the default.
@@ -121,7 +123,7 @@ Initial unreleased development.
   status bar.
 - Command-line parsing with clap and a guard to restore terminal on exit/panic.
 
-[0.7.0]: https://github.com/spaceavenue/page/compare/v0.6.2...HEAD
+[0.7.0]: https://github.com/spaceavenue/page/compare/v0.6.2...v0.7.0
 [0.6.2]: https://github.com/spaceavenue/page/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/spaceavenue/page/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/spaceavenue/page/compare/v0.5.0...v0.6.0
