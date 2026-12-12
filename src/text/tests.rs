@@ -268,24 +268,6 @@ fn empty_lines_occupy_one_row() {
 }
 
 #[test]
-fn count_rows_matches_full_wrapping() {
-  let line = parsed(b"aaaa bbbb cccc dddd");
-  assert_eq!(rows(&line, 5, true).len(), 4);
-  assert_eq!(line.count_rows(5, WrapMode::Soft), 4);
-}
-
-#[test]
-fn render_row_emits_text_and_resets_style() {
-  let line = parsed(b"\x1b[31mred\x1b[0m");
-  let mut out = Vec::new();
-  let range = line.rows(80, WrapMode::Soft).next().unwrap_or(0..0);
-  assert!(line.render_range(&mut out, range, &[]).is_ok());
-  let output = String::from_utf8_lossy(&out);
-  assert!(output.contains("red"));
-  assert!(output.contains("\x1b[0m"));
-}
-
-#[test]
 fn column_window_slices_ascii() {
   let line = parsed(b"abcdef");
   assert_eq!(

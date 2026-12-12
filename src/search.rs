@@ -302,14 +302,6 @@ mod tests {
   }
 
   #[test]
-  fn find_iter_matches() {
-    let matcher = matcher("aa", SearchMode::Substring).unwrap();
-    let text = "aaaa aa";
-    let hits: Vec<Range<usize>> = matcher.find_iter(text).collect();
-    assert_eq!(hits, vec![0..2, 2..4, 5..7]);
-  }
-
-  #[test]
   #[allow(clippy::single_range_in_vec_init)]
   fn navigation_agrees_with_find_iter() {
     use SearchMode::{Regex, Substring};

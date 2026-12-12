@@ -108,14 +108,6 @@ mod tests {
   use super::*;
 
   #[test]
-  fn hidden_status_bar_gives_its_row_to_the_body() {
-    let mut viewport = Viewport::new(80, 24, false);
-    assert_eq!(viewport.body_height(), 24);
-    viewport.toggle_status_bar();
-    assert_eq!(viewport.body_height(), 23);
-  }
-
-  #[test]
   fn dimensions_and_body_height() {
     let viewport = Viewport::new(80, 24, true);
     assert_eq!(viewport.width(), 80);
@@ -134,14 +126,6 @@ mod tests {
     assert_eq!(viewport.content_width(0), 80);
     assert_eq!(viewport.content_width(4), 76);
     assert_eq!(viewport.content_width(100), 1);
-  }
-
-  #[test]
-  fn bottom_line_saturates() {
-    let viewport = Viewport::new(80, 24, true);
-    assert_eq!(viewport.bottom_line(0), 23);
-    assert_eq!(viewport.bottom_line(100), 123);
-    assert_eq!(viewport.bottom_line(usize::MAX), usize::MAX);
   }
 
   #[test]

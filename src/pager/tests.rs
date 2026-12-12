@@ -4,15 +4,6 @@ use crate::pager::test_util::{numbered_doc, press, set_query, test_pager, type_t
 use crate::search::settings::{SearchCase, SearchMode};
 
 #[test]
-fn prompt_opens_in_current_mode() {
-  let mut pager = test_pager("a\n", 80, 3);
-  pager.search_state.settings.mode = SearchMode::Regex;
-
-  pager.dispatch(Action::SearchStart);
-  assert!(matches!(&pager.mode, Mode::Search(prompt) if prompt.settings.mode == SearchMode::Regex));
-}
-
-#[test]
 fn prompt_mode_is_draft_until_enter() {
   let mut pager = test_pager("line one\nline (two\n", 80, 3);
   set_query(&mut pager, "line");

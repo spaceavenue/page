@@ -250,10 +250,15 @@ impl Buffer {
   /// Returns an error if opening or reading the file fails.
   fn from_file(path: &Path) -> anyhow::Result<Self> {
     let file = File::open(path)?;
-    let size = usize::try_from(file.metadata()?.len())
-      .context("file is too large to fit in memory address space.")?;
-
     let meta = file.metadata()?;
+    let size =
+      usize::try_from(meta.len()).context("file is too large to fit in memory address space.")?;
+
+    // for process substitution `page <(tail -f file)` and such
+    if !meta.is_file() {
+      return Self::from_reader(file);
+    }
+
     let backing = Some(Backing {
       file,
       path: path.to_path_buf(),
@@ -282,9 +287,18 @@ impl Buffer {
   ///
   /// Returns an error if spawning the stdin reader thread fails.
   fn from_stdin() -> anyhow::Result<Self> {
+    Self::from_reader(io::stdin())
+  }
+
+  /// Load bytes from reader.
+  ///
+  /// # Errors
+  ///
+  /// Returns an error if spawning the reader thread fails.
+  fn from_reader<R: Read + Send + 'static>(reader: R) -> anyhow::Result<Self> {
     let (data_tx, data_rx) = mpsc::sync_channel(STDIN_QUEUE);
     let (vec_tx, vec_rx) = mpsc::sync_channel(STDIN_QUEUE);
-    Self::spawn_stdin_reader(data_tx, vec_rx)?;
+    Self::spawn_stdin_reader(reader, data_tx, vec_rx)?;
 
     let mut data = Vec::with_capacity(STDIN_CHUNK * 4);
     let mut active = true;
@@ -295,7 +309,7 @@ impl Buffer {
         chunk.clear();
         let _ = vec_tx.try_send(chunk);
       },
-      Ok(Err(e)) => return Err(e).context("error reading from stdin"),
+      Ok(Err(e)) => return Err(e).context("error reading from reader"),
       Err(mpsc::RecvTimeoutError::Disconnected) => active = false,
       Err(mpsc::RecvTimeoutError::Timeout) => {},
     }
@@ -315,7 +329,7 @@ impl Buffer {
   ///
   /// # Errors
   ///
-  /// Returns an error if an I/O error occurred while reading from stdin.
+  /// Returns an error if an I/O error occurred while reading from stream.
   pub fn read_streaming(&mut self) -> anyhow::Result<Poll> {
     match self.source {
       BufferSource::File(ref mut file) => {
@@ -338,18 +352,18 @@ impl Buffer {
     }
   }
 
-  fn spawn_stdin_reader(
+  fn spawn_stdin_reader<R: Read + Send + 'static>(
+    mut reader: R,
     data_tx: SyncSender<io::Result<Vec<u8>>>,
     vec_rx: Receiver<Vec<u8>>,
   ) -> anyhow::Result<()> {
     thread::Builder::new()
-      .name("stdin_reader".into())
+      .name("reader thread".into())
       .spawn(move || {
-        let mut stdin = io::stdin().lock();
         loop {
           let mut chunk = vec_rx.try_recv().unwrap_or_default();
           chunk.resize(STDIN_CHUNK, 0);
-          match stdin.read(&mut chunk) {
+          match reader.read(&mut chunk) {
             Ok(0) => break, // EOF
             Ok(n) => {
               chunk.truncate(n);
@@ -365,7 +379,7 @@ impl Buffer {
           }
         }
       })
-      .context("failed to spawn stdin reader thread")?;
+      .context("failed to spawn reader thread")?;
 
     Ok(())
   }

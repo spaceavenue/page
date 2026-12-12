@@ -268,7 +268,11 @@ impl Pager {
         // A row or column offset is meaningless after the size changes.
         self.top.row = 0;
         self.left = 0;
-        self.set_top(self.top);
+        if matches!(self.follow, Follow::Pinned) {
+          self.jump_to_bottom();
+        } else {
+          self.set_top(self.top);
+        }
         self.dirty();
       },
       _ => {},
@@ -331,6 +335,7 @@ impl Pager {
       },
       _ => {},
     }
+    self.sync_follow();
     self.dirty();
   }
 

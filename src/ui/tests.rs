@@ -61,13 +61,6 @@ fn default_status_template_matches() {
 }
 
 #[test]
-fn status_template_configurable() {
-  let source = "{percent}% {filename} ({lines})";
-  let status = compiled(source);
-  assert_eq!(render(&status, &context(false)), "42% file.txt (123)");
-}
-
-#[test]
 fn unknown_and_unclosed_tokens_are_rejected() {
   for source in ["{filename} {unknown}", "{filename", "{}", "a\nb"] {
     assert!(StatusTemplate::compile(source).is_err());

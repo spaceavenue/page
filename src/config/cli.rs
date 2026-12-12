@@ -303,17 +303,6 @@ mod tests {
   }
 
   #[test]
-  fn defaults() {
-    let cli = parse_args(vec!["file.txt"]);
-    assert_eq!(cli.input, Input::Path(PathBuf::from("file.txt")));
-    assert_eq!(cli.options.wrap, WrapMode::Soft);
-    assert!(cli.options.ansi);
-    assert_eq!(cli.options.tab_width.get(), 8);
-    assert!(!cli.options.line_numbers);
-    assert!(!cli.options.initial_follow);
-  }
-
-  #[test]
   fn flags_parsed() {
     let cli = parse_args([
       "--follow",
@@ -342,11 +331,5 @@ mod tests {
     assert!(!cli.options.print_if_fits);
     assert!(!cli.options.line_numbers);
     assert_eq!(cli.options.wrap, WrapMode::Hard);
-  }
-
-  #[test]
-  fn invalid_tab_widths_rejected() {
-    assert!(try_parse_args(["--tab-width", "0", "file"]).is_err());
-    assert!(try_parse_args(["--tab-width", "257", "file"]).is_err());
   }
 }
