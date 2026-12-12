@@ -18,6 +18,7 @@ A simple, modern terminal pager written in Rust.
 - [Config File](#config-file)
 - [`$LESS` Compatibility](#less-compatibility)
 - [Windows Compatibility](#windows-compatibility)
+- [Limitations](#limitations)
 - [License](#license)
 
 ## Features
@@ -90,29 +91,27 @@ page -f ~/.cache/helix/helix.log
 ### Command-Line Options
 <details><summary> Click to expand </summary>
 
-| Short | Long                     | Description                                           |
-|-------|--------------------------|-------------------------------------------------------|
-| `-f`  | `--follow`               | Follow mode (scroll on new input on stdin / file)     |
-| -     | `--follow-resume <bool>` | Resume follow when scrolling to end: `true` / `false` |
-| -     | `--follow-pause`         | Alias for `--follow-resume false`                     |
-| `-w`  | `--wrap <MODE>`          | Line wrap strategy: `soft`, `hard`, or `off`          |
-| `-W`  | `--no-wrap`              | Alias for `--wrap off`                                |
-| -     | `--no-ansi`              | Disable ANSI escape codes parsing                     |
-| `-N`  | `--line-numbers`         | Line numbers in gutter                                |
-| `-F`  | `--print-if-fits`        | Print directly to terminal if input fits              |
-| `-t`  | `--tab-width <N>`        | Number of columns between tab stops (1–256)           |
-| -     | `--status-bar`           | Render status bar                                     |
-| `-c`  | `--case <CASE>`          | Search case sensitivity: `smart`, `match`, `ignore`   |
-| `-s`  | -                        | Alias for `--case match`                              |
-| `-i`  | -                        | Alias for `--case ignore`                             |
-| `-S`  | -                        | Alias for `--case smart`                              |
-| `-e`  | `--regex`                | Set initial search mode to regex                      |
-| `-l`  | `--literal`              | Set initial search mode to literal                    |
-| -     | `--config`               | Path to config file                                   |
-| -     | `--theme`                | Set a builtin theme: `dark`, `light`                  |
-| -     | `--completions`          | Generate shell completions                            |
-| -     | `--manpage`              | Generate `man` page                                   |
-| `-h`  | `--help`                 | Print help                                            |
+| Short            | Long                     | Description                                                |
+|------------------|--------------------------|------------------------------------------------------------|
+| `-f`             | `--follow`               | Follow mode (scroll on new input on stdin / file)          |
+| -                | `--follow-resume <bool>` | Resume follow when scrolling to end: `true` / `false`      |
+| -                | `--follow-pause`         | Alias for `--follow-resume false`                          |
+| `-w`             | `--wrap <MODE>`          | Line wrap strategy: `soft`, `hard`, or `off`               |
+| `-W`             | `--no-wrap`              | Alias for `--wrap off`                                     |
+| -                | `--no-ansi`              | Disable ANSI escape codes parsing                          |
+| `-N`             | `--line-numbers`         | Line numbers in gutter                                     |
+| `-F`             | `--print-if-fits`        | Print directly to terminal if input fits                   |
+| `-t`             | `--tab-width <N>`        | Number of columns between tab stops (1–256)                |
+| -                | `--status-bar`           | Render status bar                                          |
+| `-c`             | `--case <CASE>`          | Search case sensitivity: `smart`, `match`, `ignore`        |
+| `-s`, `-i`, `-S` | -                        | Aliases for `--case match`, `--case ignore`,`--case smart` |
+| `-e`             | `--regex`                | Set initial search mode to regex                           |
+| `-l`             | `--literal`              | Set initial search mode to literal                         |
+| -                | `--config`               | Path to config file                                        |
+| -                | `--theme`                | Set a builtin theme: `dark`, `light`                       |
+| -                | `--completions`          | Generate shell completions                                 |
+| -                | `--manpage`              | Generate `man` page                                        |
+| `-h`             | `--help`                 | Print help                                                 |
 
 Certain options are *negatable* to allow overriding `$LESS` / config file. See `page --help` for more info.
 
@@ -213,6 +212,20 @@ Some limitations:
 ### Windows Compatibility
 
 `page` compiles and runs on Windows, but I don't have consistent access to a Windows box. This makes it difficult to test new changes, and so Windows support will remain experimental for now (though I'll try to limit platform specific code). If someone on Windows wants to test / develop for it they're welcome to do so :)
+
+## Limitations
+
+Apart from the above mentioned `$LESS` and config file format limitations, a couple others exist:
+
+- The line number and percentage in status bar only show how much has been *indexed*, and we index *lazily*. A true count cannot be shown until the entire buffer is indexed.
+- Stdin grows buffer infinitely. Strategies to fix this below.
+- Buffer stays entirely in memory. This ones the most egregious and goes for both stdin and files. A newly opened file only takes up 64KB, but it only grows as we scroll down. Stdin also only appends. Hitting `G` or a full scan on a 100MB file loads it entirely into memory. Some strategies:
+  - Split files into blocks, store only a set amount in an LRU cache. This is what `less` does. The rest of the pager, however, works on contiguous slices, so it will need a big refactor. Ouch.
+  - For stdin and growing files, spill over data into a tempfile or pop earliest data entirely after a configurable limit. The latter does limit scrollback.
+  - Do nothing, at least for files in non-follow mode. We can check if the entire file will fit in memory and error / warn. Still an error, but not an OOM error. Could combine with the option above.
+- In follow mode:
+  - Truncate-then-regrow between two polls is undetected: the pager polls at 16ms, so if a file is truncated and written to in that period it will show up as a regular append. This is a limitation of a length check on the same inode (hopefully we poll fast enough that it doesn't surface).
+  - File *replacement* on Windows: it does not work. A file opened without `FILE_SHARE_DELETE` cannot be renamed by another process anyway. I might add support in the future, but it isn't a priority. Truncation still works regardless.
 
 ## License
 
