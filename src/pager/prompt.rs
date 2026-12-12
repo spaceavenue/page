@@ -4,20 +4,31 @@ use crate::search::SearchError;
 use crate::search::settings::SearchSettings;
 
 /// The search prompt typed by the user.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PromptKind {
+  #[default]
+  Forward,
+  Backward,
+  Filter,
+}
+
+/// The search prompt typed by the user.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SearchPrompt {
   query: String,
   cursor: usize,
   pub settings: SearchSettings,
   pub error: Option<SearchError>,
+  pub kind: PromptKind,
 }
 
 impl SearchPrompt {
-  /// Create an empty prompt with `settings`.
+  /// Create an empty prompt with `settings`, searching towards `dir`.
   #[must_use]
-  pub fn new(settings: SearchSettings) -> Self {
+  pub fn new(settings: SearchSettings, kind: PromptKind) -> Self {
     Self {
       settings,
+      kind,
       ..Self::default()
     }
   }

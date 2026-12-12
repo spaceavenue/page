@@ -55,12 +55,14 @@ keymap! {
     FollowToggle     => ['F'],
     FollowResume     => [ALT + 'f'],
     SearchStart      => ['/'],
+    SearchStartBack  => ['?'],
+    Filter           => ['&'],
     SearchForward    => ['n'],
     SearchBackward   => ['N'],
     SearchModeToggle => [ALT + 'r'],
     SearchCaseToggle => [ALT + 'c'],
     StatusBarToggle  => [ALT + 's'],
-    Help             => ['h', '?'],
+    Help             => ['h'],
 }
 
 /// Get the action for this key event.

@@ -14,7 +14,7 @@ const SCROLL_MARGIN_COLS: usize = 8;
 impl Pager {
   /// Sets hit in pager, scrolls if not already on screen, then remember it as the search cursor.
   pub(super) fn jump_to_match(&mut self, hit: SearchHit) {
-    if let Some(raw) = self.buffer.line_bytes(hit.line) {
+    if let Some(raw) = self.view.line_bytes(hit.line) {
       self
         .parsed_buf
         .parse_line(raw, self.opts.ansi, self.opts.tab_width, hit.line);
@@ -66,7 +66,7 @@ impl Pager {
 
     // `advance` needs the rows to be indexed or it counts them as one row.
     self
-      .buffer
+      .view
       .index_till_line(self.viewport.bottom_line(self.top.line));
     let bottom = self.advance(self.top, body.saturating_sub(1));
     if self.top <= first && last <= bottom {

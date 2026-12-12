@@ -147,6 +147,27 @@ impl Matcher {
     }
   }
 
+  pub fn is_match(&self, text: &str) -> bool {
+    let matches = match &self.kind {
+      Kind::Substring(finder) => Matches::Substring {
+        text,
+        finder,
+        pos: 0,
+      },
+      Kind::Regex(regex) => Matches::Regex(regex.find_iter(text)),
+    };
+    match matches {
+      Matches::Substring { text, finder, pos } => {
+        if pos > text.len() || !text.is_char_boundary(pos) {
+          return false;
+        }
+        let haystack = text.as_bytes().get(pos..).unwrap_or_default();
+        finder.find(haystack).is_some()
+      },
+      Matches::Regex(mut matches) => matches.next().is_some(),
+    }
+  }
+
   pub const fn can_skip_blocks(&self) -> bool {
     matches!(self.settings.mode, SearchMode::Substring)
   }

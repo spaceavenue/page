@@ -3,6 +3,7 @@ mod notice;
 mod prompt;
 mod render;
 mod search;
+mod view;
 
 use std::io::{BufWriter, Write};
 use std::num::NonZeroUsize;
@@ -17,9 +18,10 @@ use crate::config::Options;
 use crate::config::action::{Action, action_for_key};
 use crate::pager::mode::Mode;
 use crate::pager::notice::{Notice, NoticeKind};
-use crate::pager::prompt::SearchPrompt;
+use crate::pager::prompt::{PromptKind, SearchPrompt};
 pub use crate::pager::render::render_gutter;
 use crate::pager::search::SearchState;
+use crate::pager::view::{Filter, View};
 use crate::scroll::{self, Anchor};
 use crate::search::Matcher;
 use crate::text::{Highlight, ParsedLine, WrapMode};
@@ -43,11 +45,13 @@ const HELP: &str = r"page-rs
   0                      reset horizontal scroll
   F                      toggle follow mode
   M-f                    toggle follow resume
+  &                      filter lines containing pattern
   /                      start searching
+  /                      start searching backwards
   M-r                    toggle between regex and literal modes
   M-c                    cycle between smart -> match -> ignore case
   M-s                    toggle status bar
-  h / ?                  this help
+  h                      this help
   q / Esc / C-c          quit
 
   Search Mode Keybinds
@@ -116,7 +120,7 @@ impl Follow {
 }
 
 pub struct Pager {
-  buffer: Buffer,
+  view: View,
   title: String,
   top: Anchor,
   viewport: Viewport,
@@ -145,7 +149,7 @@ impl Pager {
     if viewport.status_bar() != opts.status_bar {
       viewport.toggle_status_bar();
     }
-
+    let view = View::new(buffer);
     let follow = if opts.initial_follow {
       Follow::Pinned
     } else {
@@ -155,7 +159,7 @@ impl Pager {
     let search_state = SearchState::new(opts.search_settings);
 
     let mut pager = Self {
-      buffer,
+      view,
       title,
       top: Anchor::default(),
       viewport,
@@ -175,7 +179,7 @@ impl Pager {
     };
 
     let following = matches!(pager.follow, Follow::Pinned);
-    pager.buffer.set_tailing(following);
+    pager.view.set_tailing(following);
     if following {
       pager.jump_to_bottom();
     }
@@ -193,8 +197,8 @@ impl Pager {
 
     while self.running {
       self.expire_notice(Instant::now());
-      if self.buffer.can_grow() {
-        let poll = self.buffer.read_streaming()?;
+      if self.view.can_grow() {
+        let poll = self.view.read_streaming()?;
         if let Some(rotation) = poll.rotation {
           self.reset_caches();
           if matches!(self.follow, Follow::Pinned) {
@@ -237,11 +241,11 @@ impl Pager {
   fn next_wakeup(&self, now: Instant) -> Option<Duration> {
     if let Some(notice) = &self.notice {
       let duration = notice.expires.saturating_duration_since(now);
-      if self.buffer.can_grow() {
+      if self.view.can_grow() {
         return Some(duration.min(STREAM_POLL_INTERVAL));
       }
       return Some(duration);
-    } else if self.buffer.can_grow() {
+    } else if self.view.can_grow() {
       return Some(STREAM_POLL_INTERVAL);
     }
     None
@@ -323,12 +327,25 @@ impl Pager {
       Right => prompt.move_right(),
       Home => prompt.home(),
       End => prompt.end(),
+      Enter if prompt.kind == PromptKind::Filter && prompt.query().is_empty() => {
+        self.set_filter(None);
+        self.mode = Mode::Normal;
+      },
       Enter => match Matcher::with_settings(prompt.query(), prompt.settings) {
         Ok(m) => {
-          self.search_state.matcher = Some(m);
-          self.search_state.reset();
-          self.search_state.settings = prompt.settings;
-          self.search_next();
+          if prompt.kind == PromptKind::Filter {
+            let filter = Filter::new(m, self.opts.ansi, self.opts.tab_width);
+            self.set_filter(Some(filter));
+          } else {
+            self.search_state.matcher = Some(m);
+            self.search_state.reset();
+            self.search_state.settings = prompt.settings;
+            if prompt.kind == PromptKind::Forward {
+              self.search_next();
+            } else {
+              self.search_prev();
+            }
+          }
           self.mode = Mode::Normal;
         },
         Err(e) => prompt.error = Some(e),
@@ -341,9 +358,10 @@ impl Pager {
 
   fn dispatch(&mut self, action: Action) {
     use Action::{
-      FollowResume, FollowToggle, GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help, LineDown,
-      LineUp, PageDown, PageUp, Quit, ScrollHome, ScrollLeft, ScrollRight, SearchBackward,
-      SearchCaseToggle, SearchForward, SearchModeToggle, SearchStart, StatusBarToggle,
+      Filter, FollowResume, FollowToggle, GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help,
+      LineDown, LineUp, PageDown, PageUp, Quit, ScrollHome, ScrollLeft, ScrollRight,
+      SearchBackward, SearchCaseToggle, SearchForward, SearchModeToggle, SearchStart,
+      SearchStartBack, StatusBarToggle,
     };
 
     let body = self.viewport.body_height();
@@ -360,7 +378,7 @@ impl Pager {
       },
       GotoBottom => {
         self.jump_to_bottom();
-        if self.buffer.can_grow() && self.follow == Follow::Paused {
+        if self.view.can_grow() && self.follow == Follow::Paused {
           self.follow = Follow::Pinned;
         }
       },
@@ -374,12 +392,12 @@ impl Pager {
           (Follow::Pinned, true)
         };
         self.follow = new_follow;
-        self.buffer.set_tailing(tailing);
+        self.view.set_tailing(tailing);
         if matches!(self.follow, Follow::Pinned | Follow::Paused) {
           self.reset_caches();
           self.jump_to_bottom();
         } else {
-          let _ = self.buffer.read_streaming(); // read here to update file.at_eof
+          let _ = self.view.read_streaming(); // read here to update file.at_eof
         }
       },
       FollowResume => {
@@ -391,7 +409,20 @@ impl Pager {
       },
       Help => self.mode = Mode::Help,
       Quit => self.running = false,
-      SearchStart => self.mode = Mode::Search(SearchPrompt::new(self.search_state.settings)),
+      Filter => {
+        self.mode = Mode::Search(SearchPrompt::new(
+          self.search_state.settings,
+          PromptKind::Filter,
+        ));
+      },
+      SearchStart | SearchStartBack => {
+        let kind = if action == SearchStart {
+          PromptKind::Forward
+        } else {
+          PromptKind::Backward
+        };
+        self.mode = Mode::Search(SearchPrompt::new(self.search_state.settings, kind));
+      },
       SearchForward => {
         self.search_next();
       },
@@ -418,8 +449,8 @@ impl Pager {
       return;
     }
     let bottom = self.viewport.bottom_line(self.top.line);
-    self.buffer.index_till_line(bottom);
-    let reached_end = bottom >= self.buffer.line_count();
+    self.view.index_till_line(bottom);
+    let reached_end = bottom >= self.view.line_count();
     let top = self.top;
     let at_bottom = reached_end && top >= self.max_top();
 
@@ -440,6 +471,20 @@ impl Pager {
     }
   }
 
+  fn set_filter(&mut self, filter: Option<Filter>) {
+    // `top.line` counts visible lines, so translate it while the old filter is still in place
+    let source_line = self.view.source_line(self.top.line);
+    self.view.filter = filter;
+    self.reset_caches();
+    let line = self.view.visible_line(source_line);
+
+    if matches!(self.follow, Follow::Pinned) {
+      self.jump_to_bottom();
+    } else {
+      self.set_top(Anchor { line, row: 0 });
+    }
+  }
+
   fn scroll_vertical(&mut self, up: bool, rows: usize) {
     if up {
       self.top = self.rewind(self.top, rows);
@@ -450,7 +495,7 @@ impl Pager {
       .viewport
       .bottom_line(self.top.line)
       .saturating_add(rows);
-    self.buffer.index_till_line(target);
+    self.view.index_till_line(target);
     self.top = self.advance(self.top, rows);
 
     self.clamp_if_at_end();
@@ -467,7 +512,7 @@ impl Pager {
     }
 
     self
-      .buffer
+      .view
       .index_till_line(self.viewport.bottom_line(self.top.line));
     let limit = self
       .max_visible_width()
@@ -481,7 +526,7 @@ impl Pager {
   fn gutter_width(&self) -> usize {
     self
       .viewport
-      .gutter_width(self.opts.line_numbers, self.buffer.line_count())
+      .gutter_width(self.opts.line_numbers, self.view.source_line_count())
   }
 
   fn content_width(&self) -> usize {
@@ -493,7 +538,7 @@ impl Pager {
     let mut max = 0;
 
     for line in self.top.line..end {
-      if let Some(raw) = self.buffer.line_bytes(line) {
+      if let Some(raw) = self.view.line_bytes(line) {
         self
           .rows_buf
           .parse(raw, self.opts.ansi, self.opts.tab_width);
@@ -505,27 +550,27 @@ impl Pager {
 
   fn set_top(&mut self, top: Anchor) {
     self
-      .buffer
+      .view
       .index_till_line(self.viewport.bottom_line(top.line));
     self.top = top;
     self.clamp_if_at_end();
   }
 
   fn jump_to_bottom(&mut self) {
-    self.buffer.index_till_line(usize::MAX);
+    self.view.index_till_line(usize::MAX);
     self.top = self.max_top();
   }
 
   fn clamp_if_at_end(&mut self) {
-    if self.buffer.is_fully_indexed()
-      && self.viewport.bottom_line(self.top.line) >= self.buffer.line_count()
+    if self.view.is_fully_indexed()
+      && self.viewport.bottom_line(self.top.line) >= self.view.line_count()
     {
       self.top = self.top.min(self.max_top());
     }
   }
 
   fn max_top(&mut self) -> Anchor {
-    let total = self.buffer.line_count();
+    let total = self.view.line_count();
     if total == 0 {
       return Anchor::default();
     }
@@ -554,7 +599,7 @@ impl Pager {
       opts,
       ..
     } = self;
-    let Some(raw) = self.buffer.line_bytes(line) else {
+    let Some(raw) = self.view.line_bytes(line) else {
       return 1;
     };
 

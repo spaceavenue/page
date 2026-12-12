@@ -8,6 +8,7 @@ use crossterm::style::{
 use crossterm::terminal::{Clear, ClearType};
 
 use super::mode::Mode;
+use super::prompt::PromptKind;
 use super::{HELP, Pager};
 use crate::search::SearchError;
 use crate::text::ansi::Style;
@@ -16,7 +17,6 @@ use crate::ui::bar::BarContent;
 use crate::ui::display_width;
 use crate::ui::status::StatusContext;
 
-const SEP: &str = "/";
 const SPACE_LEN: usize = 5;
 
 impl Pager {
@@ -36,7 +36,7 @@ impl Pager {
   fn render_normal(&mut self, out: &mut impl io::Write) -> anyhow::Result<()> {
     hide_cursor(out)?;
     self
-      .buffer
+      .view
       .index_till_line(self.viewport.bottom_line(self.top.line));
 
     let body = self.viewport.body_height();
@@ -46,7 +46,7 @@ impl Pager {
     let mut skip = self.top.row;
     let mut screen_row = 0usize;
     while screen_row < body {
-      let Some(raw) = self.buffer.line_bytes(line) else {
+      let Some(raw) = self.view.line_bytes(line) else {
         break;
       };
 
@@ -64,7 +64,8 @@ impl Pager {
           queue!(out, MoveTo(0, cursor_row), Clear(ClearType::CurrentLine))?;
           let gutter_fg = self.opts.ui.theme.gutter_fg;
           let gutter_bg = self.opts.ui.theme.gutter_bg;
-          render_gutter(out, line, true, gutter, gutter_fg, gutter_bg)?;
+          let source_line = self.view.source_line(line); // when filtering, we need the source's line
+          render_gutter(out, source_line, true, gutter, gutter_fg, gutter_bg)?;
           if window.pad > 0 {
             queue!(
               out,
@@ -95,7 +96,8 @@ impl Pager {
             let first_row = start_row == 0 && offset == 0;
             let gutter_fg = self.opts.ui.theme.gutter_fg;
             let gutter_bg = self.opts.ui.theme.gutter_bg;
-            render_gutter(out, line, first_row, gutter, gutter_fg, gutter_bg)?;
+            let source_line = self.view.source_line(line); // when filtering, we need the source's line
+            render_gutter(out, source_line, first_row, gutter, gutter_fg, gutter_bg)?;
             self
               .parsed_buf
               .render_range(out, range, &self.highlight_buf)?;
@@ -153,8 +155,8 @@ impl Pager {
 
   fn render_status(&mut self, out: &mut impl io::Write) -> anyhow::Result<()> {
     let title = &self.title;
-    let lines = self.buffer.line_count();
-    let reading = self.buffer.is_streaming();
+    let lines = self.view.line_count();
+    let reading = self.view.is_streaming();
     let percent = self.viewport.percent(self.top.line, lines);
     let notice = self
       .notice
@@ -162,8 +164,9 @@ impl Pager {
       .filter(|n| n.top == self.top)
       .map_or("", |n| n.message());
     let follow = self.follow.label();
+    let filter = self.view.filter.is_some();
 
-    let context = StatusContext::new(title, lines, percent, reading, follow, notice);
+    let context = StatusContext::new(title, lines, percent, reading, follow, filter, notice);
     let status_row = u16::try_from(self.viewport.last_row())?;
     self.opts.ui.render_bar(
       out,
@@ -183,10 +186,17 @@ impl Pager {
     let mode = prompt.settings.mode.label();
     let case = prompt.settings.case.label();
     let query = prompt.query();
+    let kind = prompt.kind;
     let error = prompt.error.as_ref().map_or("", SearchError::message);
 
+    let sep = match kind {
+      PromptKind::Forward => "/",
+      PromptKind::Backward => "?",
+      PromptKind::Filter => "&",
+    };
+
     // FIXME: fragile calculation
-    let prefix_len = mode.len() + case.len() + SEP.len() + SPACE_LEN;
+    let prefix_len = mode.len() + case.len() + sep.len() + SPACE_LEN;
     let prompt_len = display_width(prompt.before_cursor());
     let width = (prefix_len + prompt_len).min(self.viewport.width().saturating_sub(1));
     let col = u16::try_from(width)?;
@@ -196,7 +206,7 @@ impl Pager {
       out,
       footer_row,
       self.viewport.width(),
-      &BarContent::Fmt(format_args!("[{mode}|{case}] {SEP} {query}  {error}")),
+      &BarContent::Fmt(format_args!("[{mode}|{case}] {sep} {query}  {error}")),
       &mut self.status_buf,
     )?;
     show_cursor(out, col, footer_row)?;
@@ -300,8 +310,8 @@ mod tests {
     set_query(&mut pager, "foo");
 
     let collect = |pager: &mut crate::pager::Pager, line: usize| {
-      pager.buffer.index_till_line(line + 1);
-      let raw = pager.buffer.line_bytes(line).unwrap().to_vec();
+      pager.view.index_till_line(line + 1);
+      let raw = pager.view.line_bytes(line).unwrap().to_vec();
       pager
         .parsed_buf
         .parse(&raw, pager.opts.ansi, pager.opts.tab_width);

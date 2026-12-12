@@ -102,3 +102,72 @@ fn hiding_status_bar_at_the_end_leaves_no_gap() {
   pager.dispatch(Action::StatusBarToggle);
   assert_eq!(pager.top.line, 14);
 }
+
+fn apply_filter(pager: &mut Pager, query: &str) {
+  pager.dispatch(Action::Filter);
+  type_text(pager, query);
+  press(pager, Enter, KeyModifiers::NONE);
+}
+
+fn frame(pager: &mut Pager) -> String {
+  let mut out = Vec::new();
+  pager.render(&mut out).unwrap();
+  String::from_utf8(out).unwrap()
+}
+
+#[test]
+fn filtering_redraws_from_the_matching_lines() {
+  // one body row, so the last line parsed is line 0
+  let mut pager = test_pager("first\nsecond target\n", 80, 2);
+  assert!(frame(&mut pager).contains("first"));
+
+  apply_filter(&mut pager, "target");
+  let shown = frame(&mut pager);
+  assert!(shown.contains("second"), "{shown:?}");
+  assert!(!shown.contains("first"), "{shown:?}");
+}
+
+#[test]
+fn filtering_from_far_down_does_not_leave_a_blank_screen() {
+  let mut pager = test_pager(&numbered_doc(100, &[1, 3], " target"), 80, 6);
+  pager.jump_to_bottom();
+
+  apply_filter(&mut pager, "target");
+  frame(&mut pager);
+  assert!(pager.view.line_bytes(pager.top.line).is_some());
+}
+
+#[test]
+fn empty_filter_clears_and_leaves_the_search_alone() {
+  let mut pager = test_pager("first\nsecond target\n", 80, 3);
+  set_query(&mut pager, "first");
+
+  apply_filter(&mut pager, "target");
+  pager.view.index_till_line(usize::MAX);
+  assert_eq!(pager.view.line_count(), 1);
+  assert_eq!(
+    pager
+      .search_state
+      .matcher
+      .as_ref()
+      .unwrap()
+      .find("first", 0),
+    Some(0..5)
+  );
+
+  apply_filter(&mut pager, "");
+  assert_eq!(pager.mode, Mode::Normal);
+  pager.view.index_till_line(usize::MAX);
+  assert_eq!(pager.view.line_count(), 2);
+}
+
+#[test]
+fn clearing_a_filter_stays_on_the_line_at_the_top() {
+  let mut pager = test_pager(&numbered_doc(100, &[10, 50], " target"), 80, 6);
+  apply_filter(&mut pager, "target");
+  // too few matches to fill the screen, so put the second one at the top by hand
+  pager.top.line = 1;
+
+  apply_filter(&mut pager, "");
+  assert_eq!(pager.top, Anchor { line: 50, row: 0 });
+}

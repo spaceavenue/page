@@ -52,9 +52,9 @@ impl Pager {
     // this is specifically for the case where backward search needs to wrap from EOF. probably
     // better way to do this?
     if matches!(direction, SearchDirection::Backward) {
-      self.buffer.index_till_line(usize::MAX);
+      self.view.index_till_line(usize::MAX);
     }
-    let total_lines = self.buffer.line_count();
+    let total_lines = self.view.line_count();
     let top_line = self.top.line.min(total_lines.saturating_sub(1));
 
     let (start_line, start_col) = match (direction, cursor) {
@@ -65,7 +65,7 @@ impl Pager {
     };
 
     let block_bytes = self.search_state.block_bytes;
-    let buffer = &mut self.buffer;
+    let buffer = &mut self.view;
     let parsed_buf = &mut self.parsed_buf;
     let opts = &self.opts;
 
@@ -109,7 +109,7 @@ impl Pager {
         SearchDirection::Backward => find_prev(total_lines, start_line, start_col, check_line),
       }
     }) else {
-      self.search_state.exhausted = self.buffer.is_fully_indexed();
+      self.search_state.exhausted = self.view.is_fully_indexed();
       return SearchOutcome::NotFound;
     };
     let wrapped = has_wrapped(&hit, (start_line, start_col), direction);
@@ -360,7 +360,7 @@ mod tests {
             set_query(&mut pager, query);
             if start > 0 {
               // the search clamps its start to the lines indexed so far
-              pager.buffer.index_till_line(usize::MAX);
+              pager.view.index_till_line(usize::MAX);
             }
             pager.top = at(start, 0);
             pager

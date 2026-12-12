@@ -5,7 +5,7 @@ use crate::pager::*;
 
 pub fn test_pager(doc: &str, width: usize, height: usize) -> Pager {
   Pager {
-    buffer: Buffer::from_bytes(doc.as_bytes()),
+    view: view::View::new(Buffer::from_bytes(doc.as_bytes())),
     title: "test".to_string(),
     top: Anchor::default(),
     viewport: Viewport::new(width, height, true),

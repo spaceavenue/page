@@ -156,12 +156,16 @@ Certain options are *negatable* to allow overriding `$LESS` / config file. See `
 | `0`                         | reset horizontal scroll                     |
 | `Shift-f`                   | toggle follow mode                          |
 | `Alt-f`                     | toggle follow resume / pause                |
+| `&`                         | filter lines matching pattern               |
 | `/`                         | start searching                             |
+| `/`                         | start searching backwards`                  |
 | `Alt-r`                     | toggle between regex and literal modes      |
 | `Alt-c`                     | cycle between smart -> match -> ignore case |
 | `Alt-s`                     | toggle status bar                           |
-| `h` / `?`                   | help screen                                 |
+| `h`                         | help screen                                 |
 | `q` / `Esc` / `Ctrl-c`      | quit                                        |
+
+Note: unlike `less`, pressing `n` and `N` after backwards search (`?`) still go to next and prev match.
 
 </details>
 

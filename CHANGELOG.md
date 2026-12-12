@@ -5,6 +5,20 @@ All notable changes to `page` are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - Unreleased
+
+### Added
+- Filter mode to display only lines containing a pattern. Activate with `&`.
+- Start searching backwards. Activate with `?`. Note that `n` / `N` still behaves like searching forward, as in `n` will go to the next query, and `N` to the previous. Only the search happens backwards first.
+- `?` no longer displays help. 
+
+## [0.7.1] - 2026-12-12
+
+### Fixed
+- print-if-fits printing long line in no-wrap mode
+- search mode not syncing follow status
+- resize not syncing follow status
+
 ## [0.7.0] - 2026-12-11
 
 ### Added
