@@ -6,6 +6,11 @@ A simple, modern terminal pager written in Rust.
   <img src="./docs/ffmpeg_manpage.png" alt="page displaying ffmpeg's manpage, processed via batman, with a custom theme" /><br>
   page displaying ffmpeg's manpage, with a custom theme
 </p>
+<p align="center">
+  <a href="https://crates.io/crates/page"><img src="https://img.shields.io/crates/v/page.svg"></img></a>
+  <a href="https://crates.io/crates/page"><img src="https://img.shields.io/crates/d/page.svg"></img></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/crates/l/page.svg"></img></a>
+</p>
 
 ## Table of Contents
 - [Features](#features)
@@ -35,6 +40,22 @@ A simple, modern terminal pager written in Rust.
 ### Pre-built
 
 Grab a binary from [Releases](https://github.com/spaceavenue/page/releases) and put it somewhere in your `$PATH`.
+
+### Packages
+
+Releases newer than v0.7.0 include `.deb` and `.rpm` packages for x86_64 and aarch64:
+
+```bash
+sudo apt install ./page_*.deb   # Debian, Ubuntu
+
+sudo dnf install ./page-*.rpm   # Fedora
+```
+
+With Nix (flakes enabled):
+
+```bash
+nix run github:spaceavenue/page -- --help
+```
 
 ### From source
 

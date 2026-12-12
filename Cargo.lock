@@ -279,6 +279,7 @@ dependencies = [
  "crossterm",
  "memchr",
  "regex",
+ "rustix",
  "unicode-segmentation",
  "unicode-width",
 ]

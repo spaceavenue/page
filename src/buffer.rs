@@ -24,6 +24,33 @@ const STDIN_QUEUE: usize = 32;
 /// Bytes to bound `Buffer::wait_for_lines`.
 const WAIT_BYTE_CAP: usize = 1024 * 1024;
 
+const PAD: usize = 64;
+
+/// File bytes, shifted to avoid slow destination offsets.
+// why: glibc returns a large allocation just past a page boundary. this causes the read() call to
+// slow down byt about ~2.5x on some AMD CPUs. quirky.
+struct PaddedBuf(Vec<u8>);
+
+impl PaddedBuf {
+  fn new(size: usize) -> Self {
+    let mut vec = vec![0; PAD];
+    vec.reserve_exact(size);
+    Self(vec)
+  }
+
+  fn clear(&mut self) {
+    self.0.truncate(PAD);
+  }
+}
+
+impl Deref for PaddedBuf {
+  type Target = [u8];
+
+  fn deref(&self) -> &Self::Target {
+    self.0.get(PAD..).unwrap_or_default()
+  }
+}
+
 /// The kind of input we have.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
@@ -84,7 +111,7 @@ struct Backing {
 
 struct PagedFile {
   backing: Option<Backing>,
-  buf: Vec<u8>,
+  buf: PaddedBuf,
   at_eof: bool,
   tailing: bool,
 }
@@ -99,7 +126,7 @@ impl PagedFile {
       return Ok(false);
     }
     // bytes < limit signal EOF
-    let n = (&backing.file).take(limit).read_to_end(&mut self.buf)?;
+    let n = (&backing.file).take(limit).read_to_end(&mut self.buf.0)?;
     self.at_eof = !self.tailing && u64::try_from(n).is_ok_and(|n| n < limit);
     Ok(n > 0)
   }
@@ -135,11 +162,6 @@ impl PagedFile {
     }
     Ok(None)
   }
-}
-
-enum BufferSource {
-  File(PagedFile),
-  Stream(StreamBuffer),
 }
 
 struct StdinStream {
@@ -211,6 +233,11 @@ impl StreamBuffer {
   }
 }
 
+enum BufferSource {
+  File(PagedFile),
+  Stream(StreamBuffer),
+}
+
 impl Deref for BufferSource {
   type Target = [u8];
 
@@ -264,10 +291,16 @@ impl Buffer {
       path: path.to_path_buf(),
       id: FileId::of(&meta),
     });
+    let mut buf = PaddedBuf::new(size);
+
+    // on linux specifically, we can tell the kernel we expect HugePages. harmless for small files
+    // too. we also shouldn't error if it fails.
+    #[cfg(target_os = "linux")]
+    hugepage_advise(&mut buf);
 
     let mut paged_file = PagedFile {
       backing,
-      buf: Vec::with_capacity(size),
+      buf,
       at_eof: false,
       tailing: false,
     };
@@ -551,16 +584,32 @@ impl Buffer {
   #[cfg(test)]
   pub fn from_bytes(contents: &[u8]) -> Self {
     let contents = contents.to_vec();
+    let mut buf = PaddedBuf::new(contents.len());
+    buf.0.extend(contents);
     Self {
       source: BufferSource::File(PagedFile {
         backing: None,
-        buf: contents,
+        buf,
         at_eof: true,
         tailing: false,
       }),
       line_offsets: Vec::new(),
       scanned: 0,
     }
+  }
+}
+
+#[cfg(target_os = "linux")]
+fn hugepage_advise(buf: &mut PaddedBuf) {
+  use rustix::mm::{Advice, madvise};
+
+  let page_size = rustix::param::page_size();
+  let start = buf.0.as_mut_ptr();
+  let offset = start.align_offset(page_size);
+  let len = buf.0.capacity().saturating_sub(offset) & !(page_size - 1);
+  if len > 0 {
+    // SAFETY: `len` is page-aligned and within `buf`'s capacity.
+    let _ = unsafe { madvise(start.add(offset).cast(), len, Advice::LinuxHugepage) };
   }
 }
 

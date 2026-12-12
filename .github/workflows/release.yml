@@ -43,15 +43,19 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm }
+          - target: x86_64-unknown-linux-gnu
+            musl: x86_64-unknown-linux-musl
+            os: ubuntu-latest
+          - target: aarch64-unknown-linux-gnu
+            musl: aarch64-unknown-linux-musl
+            os: ubuntu-24.04-arm
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain
         uses: dtolnay/rust-toolchain@nightly
         with:
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.target }},${{ matrix.musl }}
 
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
@@ -70,15 +74,39 @@ jobs:
           "$bin" --completions zsh > "$NAME/completions/_page"
           "$bin" --manpage > "$NAME/man/page.1"
           tar czf "$NAME.tar.gz" "$NAME"
+          # the deb and rpm metadata in Cargo.toml reads these from target/dist
+          mkdir -p target/dist
+          cp "$NAME"/completions/{page.bash,page.fish,_page} target/dist/
+          gzip -9nc "$NAME/man/page.1" > target/dist/page.1.gz
+          mkdir out && mv "$NAME.tar.gz" out/
+
+      # building with musl to avoid dependencies
+      - name: Build deb and rpm
+        env:
+          MUSL: ${{ matrix.musl }}
+        run: |
+          cargo install --locked cargo-deb cargo-generate-rpm
+          cargo build --release --locked --target "$MUSL"
+          cargo deb --no-build --target "$MUSL" --output out/
+          cargo generate-rpm --target "$MUSL" --output out/
+          sudo dpkg -i out/*.deb && /usr/bin/page --version
 
       - uses: actions/upload-artifact@v4
         with:
           name: page-${{ matrix.target }}
-          path: page-${{ needs.check.outputs.tag }}-${{ matrix.target }}.tar.gz
+          path: out/*
           retention-days: 1
 
+  nix:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix build --print-build-logs
+
   release:
-    needs: [check, build]
+    needs: [check, build, nix]
     runs-on: ubuntu-latest
     permissions:
       contents: write
