@@ -143,27 +143,27 @@ Certain options are *negatable* to allow overriding `$LESS` / config file. See `
 #### Normal Mode Keybinds
 <details><summary> Click to expand </summary>
 
-| Key                         | Action                                      |
-|-----------------------------|---------------------------------------------|
-| `j` / `Down` / `Enter`      | line down                                   |
-| `k` / `Up`                  | line up                                     |
-| `Space` / `PgDn` / `Ctrl-f` | page down                                   |
-| `PgUp` / `Ctrl-b`           | page up                                     |
-| `Ctrl-d` / `Ctrl-u`         | half page down / up                         |
-| `g` / `Home`                | go to top                                   |
-| `Shift-g` / `End`           | go to bottom                                |
-| `Left` / `Right`            | scroll horizontally (no wrap mode)          |
-| `0`                         | reset horizontal scroll                     |
-| `Shift-f`                   | toggle follow mode                          |
-| `Alt-f`                     | toggle follow resume / pause                |
-| `&`                         | filter lines matching pattern               |
-| `/`                         | start searching                             |
-| `/`                         | start searching backwards`                  |
-| `Alt-r`                     | toggle between regex and literal modes      |
-| `Alt-c`                     | cycle between smart -> match -> ignore case |
-| `Alt-s`                     | toggle status bar                           |
-| `h`                         | help screen                                 |
-| `q` / `Esc` / `Ctrl-c`      | quit                                        |
+| Key                         | Action                                                |
+|-----------------------------|-------------------------------------------------------|
+| `j` / `Down` / `Enter`      | line down                                             |
+| `k` / `Up`                  | line up                                               |
+| `Space` / `PgDn` / `Ctrl-f` | page down                                             |
+| `PgUp` / `Ctrl-b`           | page up                                               |
+| `Ctrl-d` / `Ctrl-u`         | half page down / up                                   |
+| `g` / `Home`                | go to top                                             |
+| `Shift-g` / `End`           | go to bottom                                          |
+| `Left` / `Right`            | scroll horizontally (no wrap mode)                    |
+| `0`                         | reset horizontal scroll                               |
+| `Shift-f`                   | toggle follow mode                                    |
+| `Alt-f`                     | toggle follow resume / pause                          |
+| `&`                         | filter lines matching pattern. clear with empty query |
+| `/`                         | start searching                                       |
+| `?`                         | start searching backwards                             |
+| `Alt-r`                     | toggle between regex and literal modes                |
+| `Alt-c`                     | cycle between smart -> match -> ignore case           |
+| `Alt-s`                     | toggle status bar                                     |
+| `h`                         | help screen                                           |
+| `q` / `Esc` / `Ctrl-c`      | quit                                                  |
 
 Note: unlike `less`, pressing `n` and `N` after backwards search (`?`) still go to next and prev match.
 

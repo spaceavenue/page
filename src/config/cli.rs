@@ -11,6 +11,7 @@ use clap_complete_nushell::Nushell;
 use clap_mangen::Man;
 
 use crate::buffer::Input;
+use crate::config::action::{Action, KEYMAP};
 use crate::config::{Options, load};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
@@ -237,7 +238,6 @@ impl Cli {
         Err(e) => err(e),
       }
     }
-
     if args.file.is_none() && std::io::stdin().is_terminal() {
       Args::command()
         .error(

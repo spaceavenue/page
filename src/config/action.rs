@@ -25,10 +25,18 @@ macro_rules! keymap {
     )
   };
 
-  ($vis:vis $name:ident: $($(#[$doc:meta])* $action:ident => [$($keys:tt)*]),+ $(,)?) => {
+  ($vis:vis $name:ident: $(#[doc = $doc:expr] [$($keys:tt)*] => $action:ident),+ $(,)? ) => {
     /// User-facing actions.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum Action { $($(#[$doc])* $action),+ }
+    pub enum Action { $(#[doc = $doc] $action),+ }
+
+    impl Action {
+      /// What this action does.
+      #[must_use]
+      pub fn help(self) -> &'static str {
+        match self { $(Self::$action => $doc.trim()),+ }
+      }
+    }
 
     $vis const $name: &[(Action, &[(KeyModifiers, KeyCode)])] = &[
       $((Action::$action, keymap!(@keys [] $($keys)*))),+
@@ -39,30 +47,53 @@ macro_rules! keymap {
 // note: the letter case matters here, becuase 'G' == Shift + G
 
 keymap! {
-    KEYMAP:
-    Quit             => [Esc, 'q', CONTROL + 'c'],
-    LineUp           => [Up, 'k'],
-    LineDown         => [Down, Enter, 'j'],
-    PageUp           => [PageUp, CONTROL + 'b'],
-    PageDown         => [PageDown, ' ', CONTROL + 'f'],
-    HalfPageUp       => [CONTROL + 'u'],
-    HalfPageDown     => [CONTROL + 'd'],
-    GotoTop          => [Home, 'g'],
-    GotoBottom       => [End, 'G'],
-    ScrollLeft       => [Left],
-    ScrollRight      => [Right],
-    ScrollHome       => ['0'],
-    FollowToggle     => ['F'],
-    FollowResume     => [ALT + 'f'],
-    SearchStart      => ['/'],
-    SearchStartBack  => ['?'],
-    Filter           => ['&'],
-    SearchForward    => ['n'],
-    SearchBackward   => ['N'],
-    SearchModeToggle => [ALT + 'r'],
-    SearchCaseToggle => [ALT + 'c'],
-    StatusBarToggle  => [ALT + 's'],
-    Help             => ['h'],
+  pub(super) KEYMAP:
+  /// Quit the pager
+  [Esc, 'q', CONTROL + 'c'] => Quit,
+  /// Scroll up one line
+  [Up, 'k'] => LineUp,
+  /// Scroll down one line
+  [Down, Enter, 'j'] => LineDown,
+  /// Scroll up one page
+  [PageUp, CONTROL + 'b'] => PageUp,
+  /// Scroll down one page
+  [PageDown, ' ', CONTROL + 'f'] => PageDown,
+  /// Scroll up half a page
+  [CONTROL + 'u'] => HalfPageUp,
+  /// Scroll down half a page
+  [CONTROL + 'd'] => HalfPageDown,
+  /// Jump to the top
+  [Home, 'g'] => GotoTop,
+  /// Jump to the bottom
+  [End, 'G'] => GotoBottom,
+  /// Scroll left one column (no-wrap mode only)
+  [Left] => ScrollLeft,
+  /// Scroll right one column (no-wrap mode only)
+  [Right] => ScrollRight,
+  /// Reset horizontal scroll position (no-wrap mode only)
+  ['0'] => ScrollHome,
+  /// Toggle follow mode
+  ['F'] => FollowToggle,
+  /// Toggle resuming / pausing follow mode when scrolling to the bottom
+  [ALT + 'f'] => FollowResume,
+  /// Start searching
+  ['/'] => SearchStart,
+  /// Start searching backwards
+  ['?'] => SearchStartBack,
+  /// Filter and show lines matching pattern only. Empty pattern clears the filter
+  ['&'] => Filter,
+  /// Jump to the next match
+  ['n'] => SearchForward,
+  /// Jump to the previous match
+  ['N'] => SearchBackward,
+  /// Toggle between literal and regex search
+  [ALT + 'r'] => SearchModeToggle,
+  /// Cycle between smart, match and ignore case
+  [ALT + 'c'] => SearchCaseToggle,
+  /// Toggle status bar
+  [ALT + 's'] => StatusBarToggle,
+  /// Show the help screen
+  ['h'] => Help,
 }
 
 /// Get the action for this key event.

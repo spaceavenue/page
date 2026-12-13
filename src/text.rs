@@ -1,5 +1,5 @@
-pub mod ansi;
-pub mod reader;
+mod ansi;
+mod reader;
 mod render;
 mod wrap;
 
@@ -11,8 +11,9 @@ use memchr::{memchr, memchr_iter};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use crate::text::ansi::Style;
-use crate::text::reader::Reader;
+pub use self::ansi::Style;
+pub use self::reader::Reader;
+pub use self::render::apply_style;
 
 const ESC: char = '\x1b';
 const DEL: char = '\x7f';

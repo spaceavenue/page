@@ -2,6 +2,7 @@ use crossterm::event::KeyCode;
 
 use crate::pager::notice::NoticeKind;
 use crate::pager::*;
+use crate::ui::status::StatusLine;
 
 pub fn test_pager(doc: &str, width: usize, height: usize) -> Pager {
   Pager {
@@ -21,7 +22,7 @@ pub fn test_pager(doc: &str, width: usize, height: usize) -> Pager {
     parsed_buf: ParsedLine::default(),
     rows_buf: ParsedLine::default(),
     highlight_buf: Vec::new(),
-    status_buf: String::new(),
+    status_buf: StatusLine::default(),
   }
 }
 

@@ -119,7 +119,7 @@ pub fn apply_sgr(mut style: Style, params: &str) -> Style {
   style
 }
 
-fn apply_simple(style: &mut Style, code: u16) {
+fn apply_simple(style: &mut Style, code: u8) {
   match code {
     // 1..=9, 20, 51..=53: Enable attributes
     1 => style.attrs.set(Attribute::Bold),
@@ -171,11 +171,11 @@ fn apply_simple(style: &mut Style, code: u16) {
 /// parameters.
 fn color_from_params<'a>(groups: &mut impl Iterator<Item = &'a str>) -> Option<Color> {
   match parse_number(groups.next()?)? {
-    5 => parse_u8(groups.next()?).map(Color::AnsiValue),
+    5 => parse_number(groups.next()?).map(Color::AnsiValue),
     2 => {
-      let r = groups.next().and_then(parse_u8);
-      let g = groups.next().and_then(parse_u8);
-      let b = groups.next().and_then(parse_u8);
+      let r = groups.next().and_then(parse_number);
+      let g = groups.next().and_then(parse_number);
+      let b = groups.next().and_then(parse_number);
       Some(Color::from((r?, g?, b?)))
     },
     _ => None,
@@ -186,11 +186,11 @@ fn color_from_params<'a>(groups: &mut impl Iterator<Item = &'a str>) -> Option<C
 /// subparameters of a single SGR parameter.
 fn color_from_subparams<'a>(sub: &mut impl Iterator<Item = &'a str>) -> Option<Color> {
   match parse_number(sub.next()?)? {
-    5 => parse_u8(sub.next()?).map(Color::AnsiValue),
+    5 => parse_number(sub.next()?).map(Color::AnsiValue),
     2 => {
       // An optional color-space identifier may sit between the subtype and the components, so
       // either three values (`r:g:b`) or four (`cs:r:g:b`) follow.
-      let mut values = sub.map(parse_u8);
+      let mut values = sub.map(parse_number);
       let first = values.next()?;
       let second = values.next()?;
       let third = values.next()?;
@@ -204,7 +204,7 @@ fn color_from_subparams<'a>(sub: &mut impl Iterator<Item = &'a str>) -> Option<C
   }
 }
 
-fn parse_number(text: &str) -> Option<u16> {
+fn parse_number(text: &str) -> Option<u8> {
   if text.is_empty() {
     return Some(0);
   }
@@ -214,11 +214,7 @@ fn parse_number(text: &str) -> Option<u16> {
   text.parse().ok()
 }
 
-fn parse_u8(bytes: &str) -> Option<u8> {
-  u8::try_from(parse_number(bytes)?).ok()
-}
-
-const fn basic_color(index: u16) -> Color {
+const fn basic_color(index: u8) -> Color {
   match index {
     0 => Color::Black,
     1 => Color::DarkRed,
@@ -231,7 +227,7 @@ const fn basic_color(index: u16) -> Color {
   }
 }
 
-const fn bright_color(index: u16) -> Color {
+const fn bright_color(index: u8) -> Color {
   match index {
     0 => Color::DarkGrey,
     1 => Color::Red,

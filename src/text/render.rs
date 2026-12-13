@@ -49,10 +49,6 @@ impl ParsedLine {
         .map_or(self.text.len(), |next| next.start);
       let end = next_start.min(range.end);
 
-      // let Some(piece) = self.text.get(start..end).filter(|piece| !piece.is_empty()) else {
-      //   continue;
-      // };
-
       let mut pos = start;
       while pos < end {
         while highlights.get(hi).is_some_and(|h| h.range.end <= pos) {
@@ -93,7 +89,7 @@ fn write_piece(
   Ok(())
 }
 
-fn apply_style(out: &mut impl Write, style: Style) -> anyhow::Result<()> {
+pub fn apply_style(out: &mut impl Write, style: Style) -> anyhow::Result<()> {
   queue!(out, SetAttribute(Attribute::Reset))?;
 
   if let Some(foreground) = style.fg {

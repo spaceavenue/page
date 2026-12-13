@@ -7,8 +7,28 @@ tab-width = 8  # 1 to 256
 follow-resume = true
 print-if-fits = false
 status-bar = true
-# String of tokens. This lists all available ones.
-status-format = "{filename} {lines}{plus} lines {percent}% {follow} {state} {notice}"
+
+# Status bar format, which is a string of tokens and arbitrary text. This lists all available ones.
+#
+# Inside the curly braces `{}`, spaces can be put before and after the token name.
+# The token will render with these spaces. Here, for eg, they're used to prevent inconsistent whitespaces
+# when certain tokens are not displayed. Spaces put outside the braces render all the time.
+#
+# {#<attribute>}...{#} allows styling text. It works on both tokens and literal text. The accepted attributes are:
+# fg=<named color or hex code>
+# bg=<named color or hex code>
+# bold,italic,underline,dim
+#
+# To combine attributes, pass a comma separate list, like {#fg=red,bold,italic}...{#}.
+# Attributes that open after a previous one but before a closing token overwrite the previous token's style.
+# For eg, `{#bold}{filename}{#fg=green}{ follow}{#}` will not apply `bold` to `follow`, only `fg=green`.
+# 
+# Another thing to note: the number of `{lines}` and `{percent}` scrolled only show what's indexed *so far*.
+# This is due to the lazy reading + indexing. Unfortunately the only way to show a correct count is to
+# read and index the entire file upfront, which may become a toggle in the future.
+#
+status-left = " {#bold}{filename}{#}{#fg=green}{ follow}{ filter}{#} "
+status-right = " {#fg=yellow,bold}{state }{notice }{#}{lines}{plus} lines {percent}% "
 
 # Search options.
 [search]

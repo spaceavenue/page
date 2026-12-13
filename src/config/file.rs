@@ -7,8 +7,7 @@ use crate::config::Options;
 use crate::config::toml::{Entry, Table, TomlError};
 use crate::search::settings::{SearchCase, SearchMode};
 use crate::text::WrapMode;
-use crate::ui::status::StatusTemplate;
-use crate::ui::theme::{BUILTIN_THEME_MAP, THEME_MAP};
+use crate::ui::theme::{BUILTIN_THEME_MAP, THEME_MAP, parse_color};
 
 const fn bad(line: usize, msg: String) -> TomlError {
   TomlError { line, msg }
@@ -44,15 +43,12 @@ fn color(key: &str, e: &Entry) -> Result<Color, TomlError> {
     .str()
     .ok_or_else(|| bad(e.line, format!("`{key}` must be a string")))?;
 
-  if let Some(hex) = color.strip_prefix('#')
-    && hex.len() == 6
-    && hex.bytes().all(|b| b.is_ascii_hexdigit())
-    && let Ok(val) = u32::from_str_radix(hex, 16)
-  {
-    let [_, r, g, b] = val.to_be_bytes();
-    return Ok(Color::Rgb { r, g, b });
-  }
-  Err(bad(e.line, format!("`{key}` must be a valid hex color")))
+  parse_color(color).ok_or_else(|| {
+    bad(
+      e.line,
+      format!("`{key}` must be a `#rrggbb` color or a color name"),
+    )
+  })
 }
 
 fn boolean(key: &str, e: &Entry) -> Result<bool, TomlError> {
@@ -98,8 +94,9 @@ const KEYS: &[&str] = &[
   "line-numbers",
   "follow-resume",
   "print-if-fits",
-  "status-format",
   "status-bar",
+  "status-left",
+  "status-right",
   "theme.name",
   "search.case",
   "search.mode",
@@ -137,10 +134,16 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
       "follow-resume" => opts.follow_resume = boolean(key, e)?,
       "print-if-fits" => opts.print_if_fits = boolean(key, e)?,
       "status-bar" => opts.status_bar = boolean(key, e)?,
-      "status-format" => {
-        opts.ui.status = StatusTemplate::compile(string(key, e)?)
-          .map_err(|err| bad(e.line, format!("invalid status template: {err}")))?;
-      },
+      "status-left" => opts
+        .ui
+        .status
+        .set_left(string(key, e)?)
+        .map_err(|err| bad(e.line, format!("invalid status template: {err}")))?,
+      "status-right" => opts
+        .ui
+        .status
+        .set_right(string(key, e)?)
+        .map_err(|err| bad(e.line, format!("invalid status template: {err}")))?,
       "search.case" => {
         opts.search_settings.case = str_opt(
           key,
@@ -204,7 +207,8 @@ mod tests {
       ("follow-resume", "true"),
       ("print-if-fits", "true"),
       ("status-bar", "true"),
-      ("status-format", "\"{{percent}}\""),
+      ("status-left", "\"{{filename}}\""),
+      ("status-right", "\"{{percent}}\""),
       ("theme.name", "\"light\""),
       ("search.case", "\"smart\""),
       ("search.mode", "\"regex\""),

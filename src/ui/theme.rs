@@ -40,6 +40,19 @@ theme! {
   },
 }
 
+/// Parse a color written as `#rrggbb` or as a color name such as `red` or `dark_red`.
+#[must_use]
+pub fn parse_color(source: &str) -> Option<Color> {
+  let Some(hex) = source.strip_prefix('#') else {
+    return Color::try_from(source).ok();
+  };
+  if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+    return None;
+  }
+  let [_, r, g, b] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+  Some(Color::Rgb { r, g, b })
+}
+
 /// Built-in themes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, clap::ValueEnum)]
 pub enum BuiltinTheme {

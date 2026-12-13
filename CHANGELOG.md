@@ -9,8 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Filter mode to display only lines containing a pattern. Activate with `&`.
-- Start searching backwards. Activate with `?`. Note that `n` / `N` still behaves like searching forward, as in `n` will go to the next query, and `N` to the previous. Only the search happens backwards first.
-- `?` no longer displays help. 
+- Start searching backwards. Activate with `?`. Note that `n` / `N` still behaves like searching forward,
+  as in `n` will go to the next query, and `N` to the previous. Only the search happens backwards first.
+- More status bar customization woo !!
+  - `{#<attribute>}...{#}` styles a span of text. See [default config](./docs/config.toml) for more info.
+  - `status-format` key now split into `status-left` and `status-right` to control left and right side formatting.
+  - A token inside curly braces can have a number of space before and after its name, that only show up if it's
+    being rendered. Spaces outside the braces always render.
+- `?` no longer displays help.
 
 ## [0.7.1] - 2026-12-12
 

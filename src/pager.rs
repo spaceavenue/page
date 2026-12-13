@@ -25,6 +25,7 @@ use crate::pager::view::{Filter, View};
 use crate::scroll::{self, Anchor};
 use crate::search::Matcher;
 use crate::text::{Highlight, ParsedLine, WrapMode};
+use crate::ui::status::StatusLine;
 use crate::ui::viewport::Viewport;
 
 const STREAM_POLL_INTERVAL: Duration = Duration::from_millis(16);
@@ -136,7 +137,7 @@ pub struct Pager {
   parsed_buf: ParsedLine,
   rows_buf: ParsedLine,
   highlight_buf: Vec<Highlight>,
-  status_buf: String,
+  status_buf: StatusLine,
 }
 
 impl Pager {
@@ -175,7 +176,7 @@ impl Pager {
       parsed_buf: ParsedLine::default(),
       rows_buf: ParsedLine::default(),
       highlight_buf: Vec::new(),
-      status_buf: String::new(),
+      status_buf: StatusLine::default(),
     };
 
     let following = matches!(pager.follow, Follow::Pinned);

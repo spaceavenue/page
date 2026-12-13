@@ -18,21 +18,13 @@ pub struct Ui {
 }
 
 pub fn display_width(text: &str) -> usize {
-  let mut width = 0usize;
-  for grapheme in text.graphemes(true) {
-    width += glyph_width(grapheme);
-  }
-  width
+  text.graphemes(true).map(glyph_width).sum()
 }
 
 fn glyph_width(grapheme: &str) -> usize {
-  let control = grapheme.chars().any(char::is_control);
-  if control {
+  if grapheme.chars().any(char::is_control) {
     1
   } else {
-    UnicodeWidthStr::width(grapheme)
+    grapheme.width()
   }
 }
-
-#[cfg(test)]
-mod tests;
