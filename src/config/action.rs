@@ -33,6 +33,7 @@ macro_rules! keymap {
     impl Action {
       /// What this action does.
       #[must_use]
+      #[allow(dead_code)]
       pub fn help(self) -> &'static str {
         match self { $(Self::$action => $doc.trim()),+ }
       }

@@ -30,6 +30,7 @@ A simple, modern terminal pager written in Rust.
 
 - Instantly open large files. Data gets chunked in when needed and newlines get indexed lazily.
 - Regex / Literal search, with variable case sensitivity and search highlighting.
+- Filter mode built on top of search, to filter lines that contain a pattern.
 - ANSI Color (16, 256, truecolor) support, Unicode-aware wrapping (soft, hard, or off with horizontal scroll).
 - Parses `$LESS` so `PAGER=page` (mostly) Just Works™.
 - Follow mode for both stdin and files (like `tail -f`), including truncation and rotation handling.
