@@ -8,6 +8,8 @@ mod view;
 
 use std::io::{BufWriter, Write};
 use std::num::NonZeroUsize;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
@@ -18,6 +20,7 @@ use crossterm::event::{Event, KeyEvent, KeyModifiers};
 use crate::buffer::Buffer;
 use crate::config::Options;
 use crate::config::action::{Action, action_for_key};
+use crate::pager::input::Msg;
 use crate::pager::mode::Mode;
 use crate::pager::notice::{Notice, NoticeKind};
 use crate::pager::prompt::{PromptKind, SearchPrompt};
@@ -31,6 +34,7 @@ use crate::ui::status::StatusLine;
 use crate::ui::viewport::Viewport;
 
 const STREAM_POLL_INTERVAL: Duration = Duration::from_millis(16);
+const FRAME_INTERVAL: Duration = Duration::from_millis(16);
 const MAX_EVENTS_PER_FRAME: i32 = 64;
 
 const HELP: &str = r"page-rs
@@ -197,11 +201,23 @@ impl Pager {
   /// Returns an error if terminal rendering or input polling fails.
   pub fn run(&mut self) -> anyhow::Result<()> {
     let mut stdout = BufWriter::with_capacity(64 * 1024, std::io::stdout().lock());
-    let event_rx = input::spawn_event_reader()?;
+    // new data that is not on screen yet
+    let mut stale = false;
+    let mut last_frame = Instant::now();
+    let (tx, rx) = input::spawn_event_reader()?;
+
+    let pending = Arc::new(AtomicBool::new(false));
+    let flag = pending.clone();
+    self.view.set_waker(move || {
+      if !flag.swap(true, Ordering::AcqRel) {
+        let _ = tx.send(Msg::Data);
+      }
+    });
 
     while self.running {
       self.expire_notice(Instant::now());
       if self.view.can_grow() {
+        pending.swap(false, Ordering::AcqRel);
         let poll = self.view.read_streaming()?;
         if let Some(rotation) = poll.rotation {
           self.reset_caches();
@@ -214,11 +230,15 @@ impl Pager {
           self.dirty();
         }
         if poll.got_data {
-          self.dirty();
+          stale = true;
           if matches!(self.follow, Follow::Pinned) {
             self.jump_to_bottom();
           }
         }
+      }
+
+      if stale && last_frame.elapsed() >= FRAME_INTERVAL {
+        self.dirty();
       }
 
       if self.dirty {
@@ -227,27 +247,35 @@ impl Pager {
         write!(stdout, "\x1B[?2026l")?;
         stdout.flush()?;
         self.clean();
+        stale = false;
+        last_frame = Instant::now();
       }
 
-      let timeout = self.next_wakeup(Instant::now());
+      // data held back by the frame limit needs its own wakeup
+      let due = stale.then(|| FRAME_INTERVAL.saturating_sub(last_frame.elapsed()));
+      let wakeup = self.next_wakeup(Instant::now());
+      let timeout = [wakeup, due].into_iter().flatten().min();
       let mut handled = 0;
       let first = timeout.map_or_else(
-        || event_rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        |t| event_rx.recv_timeout(t),
+        || rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        |t| rx.recv_timeout(t),
       );
       match first {
-        Ok(Ok(event)) => {
-          self.handle_event(event);
-          handled += 1;
-          while self.running && handled < MAX_EVENTS_PER_FRAME {
-            let Ok(next) = event_rx.try_recv() else {
-              break;
-            };
-            self.handle_event(next.context("error reading event")?);
+        Ok(msg) => {
+          if let Msg::Input(event) = msg {
+            self.handle_event(event.context("error reading event")?);
             handled += 1;
+            while self.running && handled < MAX_EVENTS_PER_FRAME {
+              let Ok(next) = rx.try_recv() else {
+                break;
+              };
+              if let Msg::Input(event) = next {
+                self.handle_event(event.context("error reading event")?);
+                handled += 1;
+              }
+            }
           }
         },
-        Ok(Err(e)) => return Err(e).context("error reading event"),
         Err(RecvTimeoutError::Timeout) => {},
         Err(RecvTimeoutError::Disconnected) => return Err(RecvTimeoutError::Disconnected.into()),
       }
@@ -259,11 +287,11 @@ impl Pager {
   fn next_wakeup(&self, now: Instant) -> Option<Duration> {
     if let Some(notice) = &self.notice {
       let duration = notice.expires.saturating_duration_since(now);
-      if self.view.can_grow() {
+      if self.view.can_grow() && !self.view.is_streaming() {
         return Some(duration.min(STREAM_POLL_INTERVAL));
       }
       return Some(duration);
-    } else if self.view.can_grow() {
+    } else if self.view.can_grow() && !self.view.is_streaming() {
       return Some(STREAM_POLL_INTERVAL);
     }
     None

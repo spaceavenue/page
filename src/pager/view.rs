@@ -121,6 +121,10 @@ impl View {
       }
     }
   }
+
+  pub fn set_waker(&self, fun: impl Fn() + Send + Sync + 'static) {
+    self.buffer.set_waker(Box::new(fun));
+  }
 }
 
 pub struct Filter {

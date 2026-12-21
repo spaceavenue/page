@@ -3,6 +3,7 @@ use std::io::{self, Read, Seek};
 use std::ops::{Deref, Range};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -164,6 +165,8 @@ impl PagedFile {
   }
 }
 
+type WakeFn = Box<dyn Fn() + Send + Sync>;
+
 struct StdinStream {
   data_rx: Receiver<io::Result<Vec<u8>>>,
   vec_tx: SyncSender<Vec<u8>>,
@@ -172,6 +175,7 @@ struct StdinStream {
 struct StreamBuffer {
   data: Vec<u8>,
   stream: Option<StdinStream>,
+  waker: Arc<OnceLock<WakeFn>>,
 }
 
 impl StreamBuffer {
@@ -311,24 +315,29 @@ impl Buffer {
   fn from_reader<R: Read + Send + 'static>(reader: R) -> anyhow::Result<Self> {
     let (data_tx, data_rx) = mpsc::sync_channel(STDIN_QUEUE);
     let (vec_tx, vec_rx) = mpsc::sync_channel(STDIN_QUEUE);
-    Self::spawn_stdin_reader(reader, data_tx, vec_rx)?;
+    let waker = Arc::new(OnceLock::new());
+    Self::spawn_stdin_reader(reader, data_tx, vec_rx, waker.clone())?;
 
     let mut data = Vec::with_capacity(STDIN_CHUNK * 4);
     let mut active = true;
 
-    match data_rx.recv_timeout(Duration::from_millis(10)) {
+    match data_rx.try_recv() {
       Ok(Ok(mut chunk)) => {
         data.extend_from_slice(&chunk);
         chunk.clear();
         let _ = vec_tx.try_send(chunk);
       },
       Ok(Err(e)) => return Err(e).context("error reading from reader"),
-      Err(mpsc::RecvTimeoutError::Disconnected) => active = false,
-      Err(mpsc::RecvTimeoutError::Timeout) => {},
+      Err(mpsc::TryRecvError::Disconnected) => active = false,
+      Err(mpsc::TryRecvError::Empty) => {},
     }
 
     let stream = active.then_some(StdinStream { data_rx, vec_tx });
-    let mut stream_buf = StreamBuffer { data, stream };
+    let mut stream_buf = StreamBuffer {
+      data,
+      stream,
+      waker,
+    };
     stream_buf.read_chunk()?;
 
     Ok(Self {
@@ -369,6 +378,7 @@ impl Buffer {
     mut reader: R,
     data_tx: SyncSender<io::Result<Vec<u8>>>,
     vec_rx: Receiver<Vec<u8>>,
+    waker: Arc<OnceLock<WakeFn>>,
   ) -> anyhow::Result<()> {
     thread::Builder::new()
       .name("reader thread".into())
@@ -383,6 +393,9 @@ impl Buffer {
               if data_tx.send(Ok(chunk)).is_err() {
                 break;
               }
+              if let Some(wake) = waker.get() {
+                wake();
+              }
             },
             Err(e) if matches!(e.kind(), io::ErrorKind::Interrupted) => {},
             Err(e) => {
@@ -390,6 +403,10 @@ impl Buffer {
               break;
             },
           }
+        }
+        drop(data_tx);
+        if let Some(wake) = waker.get() {
+          wake();
         }
       })
       .context("failed to spawn reader thread")?;
@@ -418,6 +435,12 @@ impl Buffer {
       if tailing {
         file.at_eof = false;
       }
+    }
+  }
+
+  pub fn set_waker(&self, fun: WakeFn) {
+    if let BufferSource::Stream(stream) = &self.source {
+      let _ = stream.waker.set(fun);
     }
   }
 
@@ -654,6 +677,7 @@ mod tests {
       source: BufferSource::Stream(StreamBuffer {
         data: Vec::new(),
         stream: Some(StdinStream { data_rx, vec_tx }),
+        waker: Arc::default(),
       }),
       line_offsets: Vec::new(),
       scanned: 0,
