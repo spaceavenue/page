@@ -8,6 +8,7 @@ mod text;
 mod ui;
 
 use std::io::{IsTerminal, stdout};
+use std::time::Duration;
 
 use anyhow::Context;
 use buffer::Buffer;
@@ -29,12 +30,13 @@ fn main() -> anyhow::Result<()> {
   let viewport = Viewport::new(width, height, true);
 
   if cli.options.print_if_fits {
-    buffer.wait_for_lines(height)?;
+    buffer.wait_for_lines(height, None)?;
     if output::fits(&mut buffer, &cli.options, viewport) {
       return output::print_screen(&buffer, &cli.options, viewport, &mut stdout().lock());
     }
   }
 
+  buffer.wait_for_lines(height, Some(Duration::from_millis(100)))?;
   let _guard = ui::terminal::init(&cli.options.ui.theme)?;
   Pager::new(viewport, buffer, cli.input.to_string(), cli.options).run()
 }

@@ -2,9 +2,9 @@ use std::fs::File;
 use std::io::{self, Read, Seek};
 use std::ops::{Deref, Range};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use memchr::memchr_iter;
@@ -204,32 +204,12 @@ impl StreamBuffer {
         Err(mpsc::TryRecvError::Empty) => break,
         Err(mpsc::TryRecvError::Disconnected) => {
           self.stream = None;
+          received = true;
           break;
         },
       }
     }
     Ok(received)
-  }
-
-  fn read_chunk_blocking(&mut self) -> anyhow::Result<bool> {
-    let Some(stream) = self.stream.as_mut() else {
-      return Ok(false);
-    };
-
-    match stream.data_rx.recv() {
-      Ok(Ok(chunk)) => {
-        Self::accept_chunk(&mut self.data, &stream.vec_tx, chunk);
-        Ok(true)
-      },
-      Ok(Err(e)) => {
-        self.stream = None;
-        Err(e).context("error reading from stdin")
-      },
-      Err(_) => {
-        self.stream = None;
-        Ok(false)
-      },
-    }
   }
 }
 
@@ -463,14 +443,39 @@ impl Buffer {
   /// # Errors
   ///
   /// Returns an error if reading from stream fails.
-  pub fn wait_for_lines(&mut self, lines: usize) -> anyhow::Result<()> {
+  pub fn wait_for_lines(&mut self, lines: usize, limit: Option<Duration>) -> anyhow::Result<()> {
+    let start = Instant::now();
     loop {
       self.index_till_line(lines.saturating_sub(1));
       if self.line_count() >= lines || !self.is_streaming() || self.source.len() > WAIT_BYTE_CAP {
         return Ok(());
       }
-      if let BufferSource::Stream(stream) = &mut self.source {
-        stream.read_chunk_blocking()?;
+      let BufferSource::Stream(stream) = &mut self.source else {
+        return Ok(());
+      };
+      let Some(inner) = stream.stream.as_mut() else {
+        return Ok(());
+      };
+      let received = match limit {
+        Some(limit) => inner
+          .data_rx
+          .recv_timeout(limit.saturating_sub(start.elapsed())),
+        None => inner
+          .data_rx
+          .recv()
+          .map_err(|_| RecvTimeoutError::Disconnected),
+      };
+      match received {
+        Ok(Ok(chunk)) => StreamBuffer::accept_chunk(&mut stream.data, &inner.vec_tx, chunk),
+        Ok(Err(e)) => {
+          stream.stream = None;
+          return Err(e).context("error reading from stdin");
+        },
+        Err(RecvTimeoutError::Timeout) => return Ok(()),
+        Err(RecvTimeoutError::Disconnected) => {
+          stream.stream = None;
+          return Ok(());
+        },
       }
     }
   }
