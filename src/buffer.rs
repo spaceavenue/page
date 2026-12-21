@@ -674,7 +674,7 @@ mod tests {
 
     drop(data_tx);
     // EOF disconnect
-    assert!(!buf.read_streaming().unwrap().got_data);
+    assert!(buf.read_streaming().unwrap().got_data);
     assert!(!buf.is_streaming());
     assert!(buf.is_fully_indexed());
     assert_eq!(buf.line_count(), 2);

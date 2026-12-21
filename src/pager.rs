@@ -1,3 +1,4 @@
+mod input;
 mod mode;
 mod notice;
 mod prompt;
@@ -7,9 +8,10 @@ mod view;
 
 use std::io::{BufWriter, Write};
 use std::num::NonZeroUsize;
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
-use crossterm::event;
+use anyhow::Context;
 use crossterm::event::KeyCode::{Backspace, Char, Delete, End, Enter, Esc, Home, Left, Right};
 use crossterm::event::{Event, KeyEvent, KeyModifiers};
 
@@ -195,6 +197,7 @@ impl Pager {
   /// Returns an error if terminal rendering or input polling fails.
   pub fn run(&mut self) -> anyhow::Result<()> {
     let mut stdout = BufWriter::with_capacity(64 * 1024, std::io::stdout().lock());
+    let event_rx = input::spawn_event_reader()?;
 
     while self.running {
       self.expire_notice(Instant::now());
@@ -227,12 +230,26 @@ impl Pager {
       }
 
       let timeout = self.next_wakeup(Instant::now());
-      let mut ready = timeout.map_or(Ok(true), event::poll)?;
       let mut handled = 0;
-      while ready && self.running && handled < MAX_EVENTS_PER_FRAME {
-        self.handle_event(event::read()?);
-        handled += 1;
-        ready = event::poll(Duration::ZERO)?;
+      let first = timeout.map_or_else(
+        || event_rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
+        |t| event_rx.recv_timeout(t),
+      );
+      match first {
+        Ok(Ok(event)) => {
+          self.handle_event(event);
+          handled += 1;
+          while self.running && handled < MAX_EVENTS_PER_FRAME {
+            let Ok(next) = event_rx.try_recv() else {
+              break;
+            };
+            self.handle_event(next.context("error reading event")?);
+            handled += 1;
+          }
+        },
+        Ok(Err(e)) => return Err(e).context("error reading event"),
+        Err(RecvTimeoutError::Timeout) => {},
+        Err(RecvTimeoutError::Disconnected) => return Err(RecvTimeoutError::Disconnected.into()),
       }
     }
 
