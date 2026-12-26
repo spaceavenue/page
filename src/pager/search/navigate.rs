@@ -33,7 +33,7 @@ impl Pager {
   }
 
   /// Find and jump to next or previous match according to `direction`.
-  fn find_and_jump(&mut self, direction: SearchDirection) -> SearchOutcome {
+  pub fn find_and_jump(&mut self, direction: SearchDirection) -> SearchOutcome {
     let Some(matcher) = self.search_state.matcher.as_ref() else {
       return SearchOutcome::NoMatcher;
     };

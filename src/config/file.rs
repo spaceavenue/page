@@ -100,6 +100,7 @@ const KEYS: &[&str] = &[
   "theme.name",
   "search.case",
   "search.mode",
+  "incsearch",
 ];
 
 /// Apply options from the parsed config file.
@@ -165,6 +166,7 @@ pub fn apply(opts: &mut Options, table: &Table) -> Result<(), TomlError> {
           ],
         )?;
       },
+      "incsearch" => opts.incsearch = boolean(key, e)?,
       "theme.name" => {
         base_theme = Some(str_opt(key, e, BUILTIN_THEME_MAP)?);
       },
@@ -212,6 +214,7 @@ mod tests {
       ("theme.name", "\"light\""),
       ("search.case", "\"smart\""),
       ("search.mode", "\"regex\""),
+      ("incsearch", "true"),
     ];
     assert_eq!(samples.len(), KEYS.len());
     for (key, value) in samples {

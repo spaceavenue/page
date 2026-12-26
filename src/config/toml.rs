@@ -120,7 +120,7 @@ fn valid_key(k: &str) -> bool {
 fn parse_section(s: &str) -> Result<String, String> {
   let (name, rest) = s.split_once(']').ok_or("not a section")?;
   let name = name.trim();
-  if valid_key(name) && at_end(rest) {
+  if name.split('.').all(valid_key) && at_end(rest) {
     return Ok(name.into());
   }
   Err("bad section name".into())

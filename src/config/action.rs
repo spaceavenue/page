@@ -91,6 +91,8 @@ keymap! {
   [ALT + 'r'] => SearchModeToggle,
   /// Cycle between smart, match and ignore case
   [ALT + 'c'] => SearchCaseToggle,
+  /// Toggle incremental search
+  [ALT + 'i'] => IncSearchToggle,
   /// Toggle status bar
   [ALT + 's'] => StatusBarToggle,
   /// Show the help screen

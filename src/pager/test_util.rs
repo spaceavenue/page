@@ -17,6 +17,7 @@ pub fn test_pager(doc: &str, width: usize, height: usize) -> Pager {
     follow: Follow::Off,
     opts: Options::default(),
     search_state: SearchState::default(),
+    search_snapshot: None,
     notice: None,
     row_cache: None,
     parsed_buf: ParsedLine::default(),

@@ -162,6 +162,7 @@ Certain options are *negatable* to allow overriding `$LESS` / config file. See `
 | `?`                         | start searching backwards                             |
 | `Alt-r`                     | toggle between regex and literal modes                |
 | `Alt-c`                     | cycle between smart -> match -> ignore case           |
+| `Alt-i`                     | toggle incremental search                             |
 | `Alt-s`                     | toggle status bar                                     |
 | `h`                         | help screen                                           |
 | `q` / `Esc` / `Ctrl-c`      | quit                                                  |
@@ -202,8 +203,7 @@ The format is a subset of TOML. The following is not allowed, and will result in
 - Floating point values.
 - Strings with escaped values other than: `\\, \", \n, \r, \t`.
 - Inline tables (like `these = { some = "hey guys", final = "jarona" }`).
-- Nested tables like (`[sorryto.keepyouwaiting]`).
-- Table arrays like `[[allaccordingtoplant]]`
+- Table arrays like `[[sorrytokeepyouwaiting]]`
 
 See [default config](./docs/config.toml) for accepted keys with their default values.
 > Note that as new options are added, this file may lag behind because I'm forgetful. Sorgy.

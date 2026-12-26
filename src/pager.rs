@@ -28,7 +28,7 @@ pub use crate::pager::render::render_gutter;
 use crate::pager::search::SearchState;
 use crate::pager::view::{Filter, View};
 use crate::scroll::{self, Anchor};
-use crate::search::Matcher;
+use crate::search::{Matcher, SearchDirection};
 use crate::text::{Highlight, ParsedLine, WrapMode};
 use crate::ui::status::StatusLine;
 use crate::ui::viewport::Viewport;
@@ -126,6 +126,13 @@ impl Follow {
   }
 }
 
+struct SearchSnapshot {
+  top: Anchor,
+  left: usize,
+  follow: Follow,
+  search_state: SearchState,
+}
+
 pub struct Pager {
   view: View,
   title: String,
@@ -138,6 +145,7 @@ pub struct Pager {
   follow: Follow,
   opts: Options,
   search_state: SearchState,
+  search_snapshot: Option<SearchSnapshot>,
   notice: Option<Notice>,
   row_cache: Option<(RowKey, usize)>,
   parsed_buf: ParsedLine,
@@ -177,6 +185,7 @@ impl Pager {
       follow,
       opts,
       search_state,
+      search_snapshot: None,
       notice: None,
       row_cache: None,
       parsed_buf: ParsedLine::default(),
@@ -357,13 +366,14 @@ impl Pager {
     let ctrl = key_event.modifiers.contains(KeyModifiers::CONTROL);
     let alt = key_event.modifiers.contains(KeyModifiers::ALT);
     match key_event.code {
-      Esc => self.mode = Mode::Normal,
+      Esc => self.close_prompt(true),
       Char('c') if alt && !ctrl => prompt.toggle_case(),
       Char('r') if alt && !ctrl => prompt.toggle_mode(),
-      Char('c') if ctrl => self.mode = Mode::Normal,
+      Char('i') if alt && !ctrl => self.opts.incsearch.toggle(),
+      Char('c') if ctrl => self.close_prompt(true),
       Char('l') if ctrl => prompt.clear(),
+      Char('h' | 'w') | Backspace if ctrl => prompt.backspace_word(),
       Char(ch) if !ctrl => prompt.insert(ch),
-      Backspace if ctrl => prompt.backspace_word(),
       Backspace => prompt.backspace_char(),
       Delete if ctrl => prompt.delete_word(),
       Delete => prompt.delete_char(),
@@ -382,7 +392,7 @@ impl Pager {
           if prompt.kind == PromptKind::Filter {
             let filter = Filter::new(m, self.opts.ansi, self.opts.tab_width);
             self.set_filter(Some(filter));
-          } else {
+          } else if !self.opts.incsearch {
             self.search_state.matcher = Some(m);
             self.search_state.reset();
             self.search_state.settings = prompt.settings;
@@ -392,11 +402,14 @@ impl Pager {
               self.search_prev();
             }
           }
-          self.mode = Mode::Normal;
+          self.close_prompt(false);
         },
         Err(e) => prompt.error = Some(e),
       },
       _ => {},
+    }
+    if self.opts.incsearch {
+      self.update_incsearch();
     }
     self.sync_follow();
     self.dirty();
@@ -405,8 +418,8 @@ impl Pager {
   fn dispatch(&mut self, action: Action) {
     use Action::{
       Filter, FollowResume, FollowToggle, GotoBottom, GotoTop, HalfPageDown, HalfPageUp, Help,
-      LineDown, LineUp, PageDown, PageUp, Quit, ScrollHome, ScrollLeft, ScrollRight,
-      SearchBackward, SearchCaseToggle, SearchForward, SearchModeToggle, SearchStart,
+      IncSearchToggle, LineDown, LineUp, PageDown, PageUp, Quit, ScrollHome, ScrollLeft,
+      ScrollRight, SearchBackward, SearchCaseToggle, SearchForward, SearchModeToggle, SearchStart,
       SearchStartBack, StatusBarToggle,
     };
 
@@ -467,6 +480,14 @@ impl Pager {
         } else {
           PromptKind::Backward
         };
+        if self.opts.incsearch && kind != PromptKind::Filter {
+          self.search_snapshot = Some(SearchSnapshot {
+            top: self.top,
+            left: self.left,
+            follow: self.follow,
+            search_state: self.search_state.clone(),
+          });
+        }
         self.mode = Mode::Search(SearchPrompt::new(self.search_state.settings, kind));
       },
       SearchForward => {
@@ -477,6 +498,7 @@ impl Pager {
       },
       SearchModeToggle => self.toggle_search_mode(),
       SearchCaseToggle => self.toggle_search_case(),
+      IncSearchToggle => self.opts.incsearch.toggle(),
       StatusBarToggle => self.toggle_status_bar(),
     }
     self.sync_follow();
@@ -529,6 +551,53 @@ impl Pager {
     } else {
       self.set_top(Anchor { line, row: 0 });
     }
+  }
+
+  fn update_incsearch(&mut self) {
+    let Mode::Search(prompt) = &self.mode else {
+      return;
+    };
+    if prompt.kind == PromptKind::Filter {
+      return;
+    }
+    let (query, settings, kind) = (prompt.query().to_owned(), prompt.settings, prompt.kind);
+
+    // empty query clears the matcher
+    // a non-compiling query is not an error while typing. keep the last good matcher and the view
+    // as they are. only Enter reports it.
+    let Ok(matcher) = (!query.is_empty())
+      .then(|| Matcher::with_settings(&query, settings))
+      .transpose()
+    else {
+      return;
+    };
+
+    // search from where the prompt was opened
+    if let Some(snapshot) = &self.search_snapshot {
+      self.top = snapshot.top;
+      self.left = snapshot.left;
+      self.follow = snapshot.follow;
+      self.search_state.reset();
+    }
+    self.search_state.matcher = matcher;
+    if self.search_state.matcher.is_none() {
+      return;
+    }
+    self.search_state.settings = settings;
+    let direction = if kind == PromptKind::Forward {
+      SearchDirection::Forward
+    } else {
+      SearchDirection::Backward
+    };
+    self.find_and_jump(direction);
+  }
+
+  fn close_prompt(&mut self, restore: bool) {
+    if let Some(s) = self.search_snapshot.take().filter(|_| restore) {
+      (self.top, self.left, self.follow, self.search_state) =
+        (s.top, s.left, s.follow, s.search_state);
+    }
+    self.mode = Mode::Normal;
   }
 
   fn scroll_vertical(&mut self, up: bool, rows: usize) {

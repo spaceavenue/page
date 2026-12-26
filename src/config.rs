@@ -29,6 +29,8 @@ pub struct Options {
   pub line_numbers: bool,
   /// Initial search mode (default = substring) and case sensitivity (default = Smart Case).
   pub search_settings: SearchSettings,
+  /// Incremental search.
+  pub incsearch: bool,
   /// Pager colors and status bar config.
   pub ui: Ui,
   /// Print directly to screen.
@@ -47,6 +49,7 @@ impl Default for Options {
       tab_width: NonZeroUsize::new(8).unwrap_or(NonZeroUsize::MIN),
       line_numbers: false,
       search_settings: SearchSettings::default(),
+      incsearch: false,
       ui: Ui::default(),
       print_if_fits: false,
       status_bar: true,

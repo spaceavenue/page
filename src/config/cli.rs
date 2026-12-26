@@ -122,6 +122,10 @@ pub struct Args {
   #[arg(short = 'l', long, conflicts_with = "regex")]
   literal: bool,
 
+  /// Run an incremental search.
+  #[arg(long)]
+  incsearch: bool,
+
   /// Read the config from FILE.
   #[arg(long, value_name = "FILE")]
   pub config: Option<PathBuf>,
@@ -182,6 +186,10 @@ impl Cli {
       options.search_settings.case = case;
     }
 
+    if args.incsearch {
+      options.incsearch = true;
+    }
+
     if let Some(tab_width) = args.tab_width {
       options.tab_width = NonZeroUsize::new(usize::from(tab_width)).unwrap_or(NonZeroUsize::MIN);
     }
@@ -211,9 +219,7 @@ impl Cli {
 
     Self { input, options }
   }
-}
 
-impl Cli {
   /// Parse command-line arguments from `std::env::args_os`.
   pub fn parse() -> Self {
     let args = Args::parse();
